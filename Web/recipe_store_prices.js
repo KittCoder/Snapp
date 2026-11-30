@@ -4,6 +4,13 @@
   const entries=new Map(),cache=new Map(),inflight=new Map(),inventoryVersions=new Map();
   const CACHE_TTL=2*60*1000,MAX_AGE=15*60*1000,MAX_CACHE=128;
   let queued=false,version=0,controller=new AbortController();
+  const observer=typeof IntersectionObserver==='function' ? new IntersectionObserver(changes=>{
+    for(const change of changes){
+      const entry=entries.get(change.target);
+      if(entry)entry.visible=change.isIntersecting;
+    }
+    schedule();
+  },{rootMargin:'160px'}) : null;
   const formatter=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
   const money=value=>formatter.format(value);
   const node=(tag,text,cls)=>{const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n;};
@@ -92,8 +99,8 @@
     queued=false;
     const seq=version,storeId=window.SNAPP_ACTIVE_STORE?.id,signal=controller.signal,missing=new Map();
     for(const [host,entry] of entries){
-      if(host.isConnected===false){entries.delete(host);continue;}
-      if(update(entry))missing.set(entry.key,{key:entry.key,requirements:entry.requirements});
+      if(host.isConnected===false){observer?.unobserve(host);entries.delete(host);continue;}
+      if(entry.visible&&update(entry))missing.set(entry.key,{key:entry.key,requirements:entry.requirements});
     }
     if(!storeId||!missing.size)return;
     const groups=[];let group=[],count=0;
@@ -103,7 +110,8 @@
       group.push(task);count+=size;
     }
     if(group.length)groups.push(group);
-    const token={};for(const task of missing.values())inflight.set(task.key,token);
+    const token={};
+    for(const task of missing.values())inflight.set(task.key,token);
     await Promise.all(groups.map(async tasks=>{
       try{
         const recipes=tasks.map((task,index)=>({...task.requirements,id:String(index)}));
@@ -138,14 +146,17 @@
   }
   window.SNAPP_RECIPE_PRICES={
     register(card,recipe){
-      const host=node('div','','recipe-store-price'),entry={host,recipe,key:null};card.append(host);entries.set(host,entry);
-      if(update(entry))schedule();
+      const host=node('div','','recipe-store-price'),entry={host,recipe,key:null,visible:!observer};card.append(host);entries.set(host,entry);
+      observer?.observe(host);
+      update(entry);
+      schedule();
       return host;
     },
     peek(recipe){
       const entry={recipe},key=context(entry),value=cached(key,currentStore());
       return value&&!value.stale?value.result:null;
     },
+    refreshVisible:schedule,
     refresh:invalidate
   };
   document.addEventListener('snapp:active-store',invalidate);

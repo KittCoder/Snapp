@@ -81,12 +81,17 @@ class BasketComparison:
         self._current(catalogs)
         plan = self._plan(recipes,catalogs,mw_semantic,pantry_items)
         cached = self._cached(plan)
-        result = cached if cached is not None else self._calculate(plan,catalogs,mw_semantic)
+        if cached is None and len(catalogs) == 1:
+            with catalogs[0].lock:
+                cached = self._cached(plan)
+                if cached is None:
+                    cached = self._calculate(plan, catalogs, mw_semantic)
+        result = cached if cached is not None else self._calculate(plan, catalogs, mw_semantic)
         # Measure this comparison independently of the cached basket generation.
         result['elapsed_ms'] = round((time.perf_counter() - started) * 1000, 2)
         return result
 
-    def compare_recipes(self, recipes, store_id, mw_semantic=False, pantry_items=None, on_result=None):
+    def compare_recipes(self, recipes, store_id, mw_semantic=False, pantry_items=None, on_result=None, cancelled=None):
         """One version check and one matching/embedding batch; independent purchases."""
         validate_recipes(recipes)
         if len(recipes)>10:
@@ -106,8 +111,9 @@ class BasketComparison:
             if value is not None and on_result:publish(i)
         missing = [i for i, value in enumerate(results) if value is None]
         if missing:
-            from types import SimpleNamespace
             with catalog.lock, store_timing(store_id):
+                if cancelled and cancelled():
+                    return []
                 # Another request may have finished pricing while we waited for
                 # the catalog, such as opening a recipe from a result card.
                 pending = []
@@ -122,6 +128,8 @@ class BasketComparison:
                     return [publish(i, emit=False) for i in range(len(recipes))]
                 prepared_recipes = [recipe for i in missing for recipe in plans[i][0]]
                 prepared = catalog.request_catalog(prepared_recipes) if hasattr(catalog,'request_catalog') else catalog
+                if cancelled and cancelled():
+                    return []
                 builder = prepared.builder()
                 lines = list(dict.fromkeys(line for recipe in prepared_recipes for line in recipe_ingredients(recipe)[1]))
                 semantic = mw_semantic if catalog.metadata.retailer=='morton_williams' else False
@@ -130,19 +138,25 @@ class BasketComparison:
                 with timing('batch_match'):
                     matched = builder.match_service.match_recipe_ingredients(lines,limit=15,use_semantic=semantic)
                 matches = dict(zip(lines,matched))
-                snapshot = SimpleNamespace(metadata=prepared.metadata,lock=threading.RLock(),
-                    builder=prepared.builder,source_row=prepared.source_row,_rows=prepared._rows)
                 try:
                     for i in missing:
-                        results[i] = self._calculate(plans[i],[snapshot],mw_semantic,matches)
+                        if cancelled and cancelled():
+                            return []
+                        results[i] = self._calculate(plans[i], [prepared], mw_semantic, matches, lock=catalog.lock)
                         if on_result:publish(i)
                 finally:
                     builder._basket_cache.clear()
         return [publish(i, emit=False) for i in range(len(recipes))]
 
-    def _calculate(self, plan, catalogs, mw_semantic, matches=None):
+    def _calculate(self, plan, catalogs, mw_semantic, matches=None, *, lock=None):
         recipes, pantry, key, cache_key = plan
-        started=time.perf_counter();futures=[self.pool.submit(copy_context().run,self.store_basket,c,recipes,mw_semantic,matches) for c in catalogs];results=[f.result() for f in futures]
+        started = time.perf_counter()
+        if len(catalogs) == 1:
+            results = [self.store_basket(catalogs[0], recipes, mw_semantic, matches, lock=lock)]
+        else:
+            futures = [self.pool.submit(copy_context().run, self.store_basket, catalog,
+                                        recipes, mw_semantic, matches) for catalog in catalogs]
+            results = [future.result() for future in futures]
         for result in results:
             result['pantry_items'] = pantry
             supplies=[item for recipe in recipes for item in recipe.get('recipe_supplies',[])]
@@ -161,15 +175,16 @@ class BasketComparison:
             while len(self.cache)>64:self.cache.popitem(last=False)
         return result
     @staticmethod
-    def store_basket(catalog,recipes,mw_semantic=False,matches=None):
-        with catalog.lock, store_timing(catalog.metadata.id), timing('store_basket'):
-            catalog=catalog.request_catalog(recipes) if hasattr(catalog,'request_catalog') else catalog
+    def store_basket(catalog,recipes,mw_semantic=False,matches=None,*,lock=None):
+        with lock or catalog.lock, store_timing(catalog.metadata.id), timing('store_basket'):
+            if lock is None and hasattr(catalog, 'request_catalog'):
+                catalog = catalog.request_catalog(recipes)
             builder=catalog.builder()
             kwargs = {'matched_results':[matches[line] for recipe in recipes for line in recipe_ingredients(recipe)[1]]} if matches is not None else {}
             basket=builder.build_multi_recipe_basket(recipes,use_semantic=mw_semantic if catalog.metadata.retailer=='morton_williams' else False,**kwargs)
             # Every candidate and selected product must belong to this catalog.
-            owned=set(builder.match_service.feature_by_id)
-            if catalog.metadata.retailer!='morton_williams' and owned!=set(catalog._rows):raise CatalogError('Cross-store feature inventory rejected')
+            owned=builder.match_service.feature_by_id.keys()
+            if catalog.metadata.retailer!='morton_williams' and owned!=catalog._rows.keys():raise CatalogError('Cross-store feature inventory rejected')
             requested=defaultdict(list);matched=defaultdict(list)
             for index,recipe in enumerate(recipes):
                 for line in recipe_ingredients(recipe,index)[1]:requested[ingredient_aggregation_signature(line)[0]].append(line)

@@ -47,7 +47,10 @@ def prepare_recipes(recipes, pantry_items=None):
             # 'to taste' ingredients in matching even when quantity is unknown.
             purchase_identity = re.sub(r'\b(?:to taste|as desired)\b', '', item.ingredient_name, flags=re.I).strip(' ,')
             buy = should_buy_recipe_ingredient({'name': purchase_identity}) or ('water' in item.ingredient_name.lower() and not water)
-            adjusted = pantry_adjusted_ingredient_text(ingredient, buckets, spices) if buy and not water else None
+            adjusted = None
+            if buy and not water:
+                adjusted = (pantry_adjusted_ingredient_text(ingredient, buckets, spices)
+                            if buckets or spices else text or item.ingredient_name)
             if adjusted:
                 lines.append(adjusted)
             else:

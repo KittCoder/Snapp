@@ -673,6 +673,7 @@ def search_recipes(
     alpha: float = DEFAULT_ALPHA,
     allow_fallback: bool = True,
     parse_constraints: bool = True,
+    include_detail: bool = False,
 ) -> dict[str, Any]:
     request_started = time.perf_counter()
     config = config or TypesenseConfig()
@@ -710,6 +711,9 @@ def search_recipes(
         "exhaustive_search": "false",
         "include_fields": "id,source_id,title,ingredients_text,ingredient_names,categories,meal_categories,dish_categories,equipment,total_time_minutes,cook_time_minutes,servings",
     }
+    if include_detail:
+        fields = ("instructions", "yield_text", "equipment_major", "equipment_tools")
+        search_params["include_fields"] += "," + ",".join(fields)
     filter_by = build_typesense_filter(merged_state)
     if filter_by:
         search_params["filter_by"] = filter_by
@@ -759,7 +763,7 @@ def search_recipes(
                 duplicates_removed += 1
                 continue
             seen.add(signature)
-            results.append(format_search_hit(len(results) + 1, hit))
+            results.append(format_search_hit(len(results) + 1, hit, include_detail=include_detail))
             if len(results) == unique_limit:
                 break
         if len(results) >= unique_limit or len(hits) < candidate_limit or search_params["page"] * candidate_limit >= response.get("found", 0):
@@ -786,10 +790,12 @@ def search_recipes(
     }
 
 
-def format_search_hit(rank: int, hit: dict[str, Any]) -> dict[str, Any]:
+def format_search_hit(rank: int, hit: dict[str, Any], *, include_detail: bool = False) -> dict[str, Any]:
     document = hit.get("document") or {}
     ingredients = document.get("ingredient_names") or []
     return {
+        **({key: document.get(key) for key in ("instructions", "yield_text", "equipment_major", "equipment_tools")}
+           if include_detail else {}),
         "rank": rank,
         "id": document.get("id"),
         "source_id": document.get("source_id"),

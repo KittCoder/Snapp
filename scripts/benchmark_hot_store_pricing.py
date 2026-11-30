@@ -33,7 +33,13 @@ class LocalReplay(SupabaseGateway):
     terms=value.removeprefix('ilike.').strip('*').split('*');rows=[r for r in rows if re.search('.*'.join(re.escape(t) for t in terms),r[field],re.I)]
   offset=params.get('offset',0);limit=params.get('limit',900)
   # JSON round-trip models the actual gateway decode and isolates caller mutation.
-  return json.loads(json.dumps(rows[offset:offset+limit]))
+  rows = rows[offset:offset+limit]
+  selected = params.get('select', '').split(',')
+  if 'source_url:source_json->source_url' in selected:
+   fields = ('source_url', 'availability', 'retailer', 'store_id')
+   rows = [{**{k: row[k] for k in ('feature_json', 'identity_json', 'source_position') if k in selected},
+            **{k: row['source_json'].get(k) for k in fields}} for row in rows]
+  return json.loads(json.dumps(rows))
 
 class Registry:
  def __init__(self,c):self.c=c

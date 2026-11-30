@@ -354,3 +354,34 @@ test('a cached calculated price appears on click before the detail response and 
  finishDetail();await pending;await new Promise(resolve=>setImmediate(resolve));
  assert.match(text(history.afterNode),/Cook rice/);assert.match(text(history.afterNode),/\$8.30 total/);assert.equal(priceCalls,1);
 });
+
+
+test('inline instructions and scheduling render before sale matching finishes', async () => {
+  const { context, elements } = setup();
+  let finishSales;
+  context.fetch = async (url, options) => {
+    const body = JSON.parse(options.body);
+    if (url.endsWith('/chat')) {
+      return { ok: true, json: async () => ({ message: 'Recipes', state: {}, results: [
+        { id: 'rice', title: 'Rice', servings: 4, ingredients_text: ['1 cup rice'], instructions: ['Simmer rice'] },
+      ] }) };
+    }
+    assert.equal(body.include_sale_matches, true);
+    return new Promise(resolve => {
+      finishSales = () => resolve({ ok: true, json: async () => ({ dish: {
+        recipe_id: 'rice', recipe: {},
+        sale_ingredients: [{ recipe_display: '1 cup rice', is_on_sale: true, product_name: 'Rice bag' }],
+      } }) });
+    });
+  };
+  elements.get('recipe-chat-input').value = 'rice';
+  await elements.get('recipe-chat-form').listeners.submit({ preventDefault() {} });
+  const history = elements.get('recipe-chat-history');
+  const opened = history.children[1].children[2].children[0].listeners.click();
+  assert.match(text(history.afterNode), /1 cup rice.*Simmer rice.*4 servings.*Add to schedule/i);
+  assert.doesNotMatch(text(history.afterNode), /Loading recipe|Rice bag/);
+  finishSales();
+  await opened;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(text(history.afterNode), /Rice bag/);
+});

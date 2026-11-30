@@ -549,6 +549,8 @@ def add_cors_headers(response):
         response.vary.add("Origin")
         response.headers["Access-Control-Allow-Headers"] = "Content-Type,Authorization,X-SNAPP-Admin-Token,X-Request-ID"
         response.headers["Access-Control-Allow-Methods"] = "GET,POST,OPTIONS"
+        if request.method == "OPTIONS":
+            response.headers["Access-Control-Max-Age"] = "600"
     return response
 
 
@@ -5716,6 +5718,10 @@ def recipe_chat_detail_record(recipe_id):
     indexed = get_recipe_by_id(recipe_id, configured_service().config)
     if indexed is None:
         return None, None
+    return indexed_recipe_detail(recipe_id, indexed)
+
+
+def indexed_recipe_detail(recipe_id, indexed):
     names = indexed.get("ingredient_names") or []
     lines = indexed.get("ingredients_text") or names
     instructions = indexed.get("instructions") or ""
@@ -5873,6 +5879,18 @@ def recipe_chat():
                                 locale=data.get("locale", "en"),
                                 pantry_items=parse_pantry_items(data.get("pantry_items")),
                                 household_size=parse_household_size(data.get("household_size")))
+        # Match the detail endpoint's quantity and deduplication rules in the
+        # inline detail price, including ingredients with structured measures.
+        details = {}
+        for indexed in [*result["results"], result.get("selected_recipe")]:
+            if indexed and "instructions" in indexed and indexed["id"] not in details:
+                _, detail = indexed_recipe_detail(indexed["id"], indexed)
+                details[indexed["id"]] = {
+                    "id": detail["id"], "name": detail["name"], "servings": detail["servings"],
+                    "ingredients": [{key: item[key] for key in ("name", "measure", "display")}
+                                    for item in detail["ingredients"]],
+                }
+        result["detail_pricing_recipes"] = details
     except ValueError as exc:
         return json_error(str(exc), 400)
     except TypesenseUnavailable:

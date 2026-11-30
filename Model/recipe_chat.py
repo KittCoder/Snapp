@@ -31,7 +31,8 @@ class Intent(str, Enum):
 
 LIST_FIELDS = ("include_ingredients", "exclude_ingredients", "categories", "dietary")
 FACT_FIELDS = ("id", "title", "ingredient_names", "ingredients_text", "total_time_minutes",
-               "cook_time_minutes", "categories", "servings", "instructions", "equipment")
+               "cook_time_minutes", "categories", "servings", "instructions", "equipment",
+               "yield_text", "equipment_major", "equipment_tools")
 ORDINAL = re.compile(r"\b(first|second|third|fourth|fifth|last)\b|\b(?:number\s*|#\s*)(\d+)\b", re.I)
 PROTEINS = {"beef", "chicken", "turkey", "pork", "lamb", "fish", "salmon", "shrimp", "tofu"}
 LIMITATION = "Dietary tags are incomplete; ingredient filters can match broth or sauce derivatives and are not dietary guarantees."
@@ -166,7 +167,7 @@ class RecipeChatService:
         # The existing parser, filters, deduplication and keyword fallback stay intact.
         return retrieval.search_recipes(state.semantic_query or "*", limit=limit,
                                         state=retrieval.SearchState.from_value(state.to_dict()),
-                                        config=self.config, mode="hybrid", alpha=0.7, allow_fallback=True)
+                                        config=self.config, mode="hybrid", alpha=0.7, allow_fallback=True, include_detail=True)
 
     def select_result(self, message, state, fetch):
         index = ordinal_index(message, len(state.last_result_ids))
