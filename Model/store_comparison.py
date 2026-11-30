@@ -15,7 +15,7 @@ DEAL_OPTIMIZER_VERSION=hashlib.sha256(Path(deal_optimizer.__file__).read_bytes()
 from deal_presentation import shopping_deal_fields
 from store_catalogs import StoreRegistry,CatalogError
 
-ADAPTER_VERSION='whole-store-comparison-v5-food-requirements'
+ADAPTER_VERSION='whole-store-comparison-v6-pantry-preparation'
 def money(values):return float(sum((Decimal(str(v)).quantize(Decimal('.01')) for v in values),Decimal(0)))
 
 def pantry_transfer_payload(lines, required, selected=None, reliable=False):
@@ -81,7 +81,7 @@ class BasketComparison:
         self._current(catalogs)
         plan = self._plan(recipes,catalogs,mw_semantic,pantry_items)
         cached = self._cached(plan)
-        if cached is None and len(catalogs) == 1:
+        if cached is None and len(catalogs) == 1 and any(r['ingredients'] for r in plan[0]):
             with catalogs[0].lock:
                 cached = self._cached(plan)
                 if cached is None:
@@ -110,6 +110,14 @@ class BasketComparison:
         for i,value in enumerate(results):
             if value is not None and on_result:publish(i)
         missing = [i for i, value in enumerate(results) if value is None]
+        # Fully pantry-covered recipes need a current inventory version,
+        # but have no products to load or match.
+        for i in missing:
+            if not plans[i][0][0]['ingredients']:
+                results[i] = self._calculate(plans[i], [catalog], mw_semantic)
+                if on_result:
+                    publish(i)
+        missing = [i for i in missing if results[i] is None]
         if missing:
             with catalog.lock, store_timing(store_id):
                 if cancelled and cancelled():
@@ -176,6 +184,11 @@ class BasketComparison:
         return result
     @staticmethod
     def store_basket(catalog,recipes,mw_semantic=False,matches=None,*,lock=None):
+        if not any(recipe_ingredients(recipe)[1] for recipe in recipes):
+            return dict(catalog.metadata.public(), ingredients_requested=[], ingredients_matched=0,
+                        ingredients_unmatched=[], coverage_count=0, coverage_percent=0,
+                        product_selections=[], checkout_total_known=0.0, unknown_cost_items=[],
+                        basket_total=0.0, complete=True, latency_ms=0.0)
         with lock or catalog.lock, store_timing(catalog.metadata.id), timing('store_basket'):
             if lock is None and hasattr(catalog, 'request_catalog'):
                 catalog = catalog.request_catalog(recipes)

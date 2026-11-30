@@ -38,6 +38,53 @@ class ComparisonTests(unittest.TestCase):
         self.registry.stores['b']=catalog('b',6,('Cheddar Cheese','Rice'))
         result=self.engine.compare([{'ingredients':['8 oz cheddar cheese','8 oz rice']}],['a','b']);self.assertEqual(result['stores'][0]['id'],'b');partial=result['stores'][1];self.assertIsNone(partial['basket_total']);self.assertEqual(partial['coverage_count'],1);self.assertFalse(partial['best_basket']);self.assertEqual(partial['savings_vs_other_stores'],{})
         r=self.engine.compare([{'ingredients':['cheddar cheese']}],['a'])['stores'][0];self.assertIsNone(r['basket_total']);self.assertEqual(len(r['unknown_cost_items']),1)
+    def test_purchased_shredded_cabbage_covers_basket_without_loading_catalog(self):
+        recipes = [{'id': 'cabbage', 'ingredients': ['10 cups cabbage, shredded']}]
+        pantry = [{'name': 'cabbage, shredded', 'quantity': '850.485 gram'}]
+        catalog = self.registry.stores['a']
+        def unexpected_catalog_load(*_args):
+            self.fail('Fully covered basket loaded products')
+
+        catalog.request_catalog = unexpected_catalog_load
+        self.registry.stores['b'].request_catalog = unexpected_catalog_load
+        result = self.engine.compare(recipes, ['a'], pantry_items=pantry)['stores'][0]
+        price = self.engine.compare_recipes(recipes, 'b', pantry_items=pantry)[0]
+        for placed in (result, price):
+            self.assertTrue(placed['complete'])
+            self.assertEqual(placed['basket_total'], 0)
+            self.assertEqual(placed['pantry_items'], ['10 cups cabbage, shredded'])
+            self.assertEqual(placed['product_selections'], [])
+
+    def test_prepared_potatoes_and_cabbage_cannot_price_raw_ingredients(self):
+        names = ('Roasted Potatoes', 'Pepperidge Farm Golden Potato Hamburger Buns',
+                 "Gabila's Potato Knishes - 6 CT",
+                 "Aunt Nellie's Sweet & Sour Red Cabbage")
+        self.registry.stores['a'] = catalog('a', 39.99, names)
+        recipe = [{'ingredients': ['3 potatoes', '10 cups cabbage, shredded']}]
+        result = self.engine.compare(recipe, ['a'])['stores'][0]
+        self.assertFalse(result['complete'])
+        self.assertEqual(result['product_selections'], [])
+        self.assertEqual([item['detail'] for item in result['unknown_cost_items']],
+                         ['NO_SAFE_MATCH', 'NO_SAFE_MATCH'])
+        self.registry.stores['b'] = catalog('b', 2.79, names + ('Dole Shredded Red Cabbage',))
+        fresh = self.engine.compare(recipe, ['b'])['stores'][0]
+        self.assertEqual([item['product_name'] for item in fresh['product_selections']],
+                         ['Dole Shredded Red Cabbage'])
+
+    def test_canned_potatoes_require_a_canned_potato_request(self):
+        from product_ontology import compatibility, describe
+        canned = describe("Libby's Whole White Potatoes", product=True,
+                          feature={'category': 'Canned Potatoes'})
+        self.assertFalse(compatibility(describe('1 pound potatoes'), canned).allowed)
+        self.assertTrue(compatibility(describe('1 pound canned potatoes'), canned).allowed)
+
+    def test_canned_carrots_require_a_canned_carrot_request(self):
+        from product_ontology import compatibility, describe
+        canned = describe("Libby's Sliced Carrots", product=True,
+                          feature={'source_categories': ['Canned Carrots']})
+        self.assertFalse(compatibility(describe('8 oz carrots'), canned).allowed)
+        self.assertTrue(compatibility(describe('8 oz canned carrots'), canned).allowed)
+
     def test_incompatible_quantity_dimensions_are_not_complete(self):
         r=self.engine.compare([{'ingredients':['8 oz cheddar cheese','10 fl oz cheddar cheese']}],['a'])['stores'][0];self.assertIsNone(r['basket_total'])
     def test_cache_separates_store_and_quantity_and_rejects_changed_inventory(self):

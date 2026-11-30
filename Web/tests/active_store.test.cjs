@@ -19,7 +19,7 @@ test('canonical store switch invalidates prices and displays independent backend
   assert.equal(s.api.result.id,id);assert.equal(s.api.items()[0].store_id,id);assert.equal(s.api.items()[0].inventory_version,'v1');assert.equal(s.api.items()[0].checkout_cost,[8,11,6,9][i]);assert.equal(s.values.get('snapp:active-store:v1'),id);
   assert.match(text(s.elements[0]),/Shopping at/);
   if(id.startsWith('food_bazaar:'))assert.match(text(s.elements[0]),/Food Bazaar/);
-  if(i===1){assert.match(text(s.elements[0]),/Partial basket.*\$11.00/);assert.match(text(s.elements[0]),/Unavailable \/ could not price.*butter/);}
+  if(i===1){assert.match(text(s.elements[0]),/Partial basket.*\$11.00/);assert.match(text(s.elements[0]),/Unavailable \/ could not price.*butter.*Price could not be verified/);}
  }
 });
 test('late store A response cannot overwrite store B and old request is aborted',async()=>{

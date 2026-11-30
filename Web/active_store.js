@@ -23,7 +23,18 @@
       const group=(title,values)=>{if(!values?.length)return;const section=node('section');section.className='shopping-support-group';section.append(node('h4',title));const ul=node('ul');for(const value of values)ul.append(node('li',value));section.append(ul);header.append(section);};
       group('Pantry / already have',result.pantry_items);
       group('Cooking supplies — not included in food total',result.recipe_supplies);
-      group('Unavailable / could not price',(result.unknown_cost_items||[]).map(item=>item.ingredients[0]));
+      const reasons={
+        NO_SAFE_MATCH:'No suitable product match',
+        MISSING_RECIPE_QUANTITY:'Recipe quantity or unit is missing',
+        QUANTITY_CONVERSION_UNAVAILABLE:'Package quantity cannot be compared',
+        PACKAGE_SIZE_UNAVAILABLE:'Package size is missing or uncertain',
+        UNKNOWN_COST:'Price could not be verified',
+      };
+      group('Unavailable / could not price',(result.unknown_cost_items||[]).map(item=>{
+        const ingredients=item.ingredients.join(', ');
+        const reason=reasons[item.detail||item.reason];
+        return reason ? `${ingredients} — ${reason}` : ingredients;
+      }));
     }
     if(typeof renderShoppingList==='function')renderShoppingList(true);
     if(typeof renderBudget==='function')renderBudget();

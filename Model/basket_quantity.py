@@ -32,7 +32,7 @@ from product_compatibility import (
 )
 
 _COUNT_EVIDENCE_PATH=Path(__file__).with_name('verified_package_counts.json')
-OPTIMIZER_VERSION = "basket-optimizer-v10-counted-produce:"+hashlib.sha256(_COUNT_EVIDENCE_PATH.read_bytes()).hexdigest()[:12]
+OPTIMIZER_VERSION = "basket-optimizer-v11-produce-bunch:"+hashlib.sha256(_COUNT_EVIDENCE_PATH.read_bytes()).hexdigest()[:12]
 
 
 UNKNOWN = "UNKNOWN"
@@ -657,6 +657,14 @@ def parse_package_info(feature: dict[str, Any] | None) -> PackageInfo:
     record=audited_package_counts().get(feature.get('product_id'))
     if record and name==record['product_name'] and normalize_package_text(package.source_text)==normalize_package_text(record['raw_size_text']):
         package.item_count=record['item_count'];package.item_unit=record['item_unit'];package.item_count_source=record['source_url']
+    elif package.base_unit in ('count', 'each') and package.base_quantity and re.search(r'\bbunch(?:es)?\b',name,re.I):
+        if profile_from_query(name)[0].ontology.family=='produce':
+            # A source count measures bunches, not the pieces inside each one.
+            if package.base_quantity == 1:
+                package.package_unit = package.base_unit = 'bunch'
+            else:
+                package.eligible_for_optimization = False
+                package.warnings.append('ambiguous count on produce bunch')
     elif package.base_unit=='count' and package.base_quantity:
         identity=profile_from_query(name)[0].ontology
         # Count labels are interpreted as slices/rolls only with an explicit

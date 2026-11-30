@@ -781,7 +781,9 @@ def parse_ingredient(raw_text: str) -> ParsedIngredient:
     if quantity is not None and unit is None:
         # A color precedes the counted noun in "half a red onion".
         words=canonical_source.split()
-        if len(words)==2 and words[0] in {'red','yellow','white','green','brown'} and words[1] in COUNT_INGREDIENT_UNITS:
+        if re.fullmatch(r'(?:russet|yukon gold|red|yellow|white|sweet|fingerling) potatoes?', canonical_source):
+            unit='potato'
+        elif len(words)==2 and words[0] in {'red','yellow','white','green','brown'} and words[1] in COUNT_INGREDIENT_UNITS:
             unit=words[1].rstrip('s')
         elif len(words)==2 and words[0] in {'cherry','grape','roma','plum','beefsteak'} and words[1] in {'tomato','tomatoes'}:
             unit='tomato'
