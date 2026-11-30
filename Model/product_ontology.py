@@ -13,7 +13,7 @@ from food_identity_rules import (FOUNDATION_HEADS, BASIC_COMPOUNDS, COMPOSITE_MA
 
 from structural_identity_policy import (Evidence, REQUIRED_ATTRIBUTES, identity_form, semantic_head, required_evidence, generic_child, attribute_exception, derived_parts, purchased_compound_head, verified_whole_produce_base)
 
-ONTOLOGY_VERSION = 'food-identity-v3.19'
+ONTOLOGY_VERSION = 'food-identity-v3.20'
 
 @dataclass(frozen=True)
 class FoodIdentity:
@@ -775,6 +775,11 @@ def describe(text, *, feature=None, product=False):
     commodity_head = herb_product_head(detection, values.get('family')) or commodity_product_head(detection, values.get('family'), feature if product else None)
     if product and not commodity_head and values.get('family')=='produce':
         source_aisles = re.sub(r'[-_]', ' ', ' '.join(str(x) for x in feature.get('source_categories', [])))
+        if values.get('subfamily') in ('potato', 'sweet_potato', 'cabbage', 'carrot'):
+            category = ' '.join(str(feature.get(key) or '') for key in ('category', 'subcategory'))
+            if has(norm(source_aisles + ' ' + category), r'\b(?:canned|tinned) (?:sweet )?(?:potatoes?|cabbage|carrots?)\b'):
+                values['state'] = 'canned'
+                evidence.append('explicit_canned_produce_category')
         if has(source_aisles, r'\bpickled goods\b'):
             values['treatment']='preserved'
             evidence.append('source_pickled_goods_aisle')
@@ -816,7 +821,13 @@ def describe(text, *, feature=None, product=False):
         if family=='eggs' and has(detection,r'\b(?:replacer|coloring|dyes?)\b'):outer='egg_analogue_or_decoration'
         if family in ('fat','dairy') and values.get('subfamily')=='butter' and has(detection,r'\b(?:popcorn|puffcorn|beans|spray|potatoes|croissants?|crossiants?|croutons?|cakes?|caramel|sauced|broccoli)\b'):outer='butter_named_composite'
         if family=='bread' and has(detection,r'\bbread fruit\b'):outer='breadfruit'
-        if family=='produce' and values.get('subfamily')=='potato' and has(detection,r'\b(?:mashed|scalloped)\b'):outer='prepared_potato'
+        if family=='produce' and values.get('subfamily') in ('potato','sweet_potato') and has(
+                detection,r'\b(?:roasted|mashed|scalloped|fried|fully cooked|ready to eat|au gratin|'
+                          r'buns?|bread|rolls?|knish(?:es)?|pierogi|gnocchi|latkes?|pancakes?|salad|tater tots)\b'):
+            outer='prepared_potato'
+        if family=='produce' and values.get('subfamily')=='cabbage' and has(
+                detection,r'\b(?:sweet and sour|pickled|braised|cooked|sauerkraut)\b'):
+            outer='prepared_cabbage'
         if family=='meat' and values.get('species')=='chicken' and has(detection,r'\bpatt(?:y|ies)\b'):outer='formed_chicken_product'
         departments=norm(' '.join(str(x) for x in feature.get('source_categories',[])))
         if family=='rice' and has(norm(feature.get('verified_label_text')),r'\bready in (?:1|one) minute\b'):outer='unverified_ready_rice_state'
@@ -909,6 +920,9 @@ def compatibility(query, product, mode='exact'):
     if query.family=='dip' and not query.flavor and product.flavor:failures.append('unrequested_dip_flavor')
     if query.family in ('meat','fish','shellfish','seasoning') and query.treatment is None and product.treatment in ('smoked','cured') and query.cut not in ('bacon','ham','corned'):failures.append('unrequested_material_treatment')
     if query.family=='produce' and query.treatment is None and product.treatment in ('preserved','candied'):failures.append('unrequested_produce_processing')
+    if (query.family=='produce' and query.subfamily in ('potato', 'sweet_potato', 'cabbage', 'carrot')
+            and query.state is None and product.state=='canned'):
+        failures.append('unrequested_canned_produce')
     if query.family=='produce' and query.state is None and product.state=='dried' and query.subfamily in ('cranberry','strawberry','cherry','pineapple','apple','pear','peach','blueberry','banana','mango','apricot'):
         failures.append('unrequested_dried_fruit_state')
     if query.family=='produce' and query.state is None and product.state=='dried' and query.subfamily in ('onion','garlic'):

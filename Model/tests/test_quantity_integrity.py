@@ -50,6 +50,26 @@ class QuantityIntegrityTests(unittest.TestCase):
         package=parse_package_info({'original_product_name':'Provolone Cheese Slices','package_quantity':8,'package_unit':'count'})
         self.assertEqual(calculate_coverage(canonical_quantity(112,'gram'),package,'provolone cheese').packages_required,1)
 
+    def test_counted_potato_varieties_keep_their_quantity_and_identity(self):
+        from ingredient_normalization import parse_ingredient
+        from model import pantry_adjusted_ingredient_text, pantry_quantity_buckets
+        pantry = pantry_quantity_buckets([{'name': 'russet potatoes', 'quantity': '2 potatoes'}])
+        remaining = pantry_adjusted_ingredient_text({'display': '3 russet potatoes'}, pantry, set())
+        parsed = parse_ingredient(remaining)
+        self.assertEqual((parsed.quantity, parsed.unit), (1, 'potato'))
+        self.assertIn('russet', remaining)
+        self.assertEqual(parse_ingredient('3 sweet potatoes').unit, 'potato')
+
+    def test_a_count_label_for_a_carrot_bunch_is_not_a_count_of_carrots(self):
+        for source_unit in ('each', 'count'):
+            with self.subTest(source_unit=source_unit):
+                package = parse_package_info({'original_product_name': 'Carrot Bunch',
+                                              'package_quantity': 1, 'package_unit': source_unit})
+                self.assertIsNone(calculate_coverage(canonical_quantity(3, 'carrot'), package,
+                                                    '3 carrots').packages_required)
+                self.assertEqual(calculate_coverage(canonical_quantity(2, 'bunch'), package,
+                                                   '2 bunches carrots').packages_required, 2)
+
     def test_fractional_and_mixed_container_counts_preserve_package_sizes(self):
         for line,ounces in [('1/2 can tomatoes 28 ounce',14),('1 1/2 can tomatoes 28 ounce',42),('1/2 28-ounce can tomatoes',14)]:
             with self.subTest(line=line):

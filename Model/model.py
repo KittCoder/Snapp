@@ -3851,16 +3851,17 @@ def pantry_adjusted_ingredient_text(ingredient, pantry_buckets, spice_keys, serv
     key=pantry_ingredient_identity_key(ingredient_display_text(ingredient))
     bucket=pantry_buckets.get(key)
     if not bucket:
-        return _pantry_adjusted_single(ingredient,pantry_buckets,spice_keys,servings)
+        return _pantry_adjusted_single(ingredient,pantry_buckets,spice_keys,servings,key=key)
     remaining=ingredient
     for index,candidate in enumerate([bucket]+bucket.get("alternatives",[])):
-        remaining=_pantry_adjusted_single(remaining,{key:candidate},spice_keys,servings if index==0 else None)
+        remaining=_pantry_adjusted_single(remaining,{key:candidate},spice_keys,servings if index==0 else None,
+                                          key=key if index==0 else None)
         if remaining is None:return None
         remaining={"name":ingredient.get("name"),"display":remaining}
     return ingredient_display_text(remaining)
 
 
-def _pantry_adjusted_single(ingredient, pantry_buckets, spice_keys, servings=None):
+def _pantry_adjusted_single(ingredient, pantry_buckets, spice_keys, servings=None, *, key=None):
     from basket_quantity import Quantity, canonical_quantity, convert_quantity
     from ingredient_normalization import parse_ingredient
 
@@ -3868,14 +3869,18 @@ def _pantry_adjusted_single(ingredient, pantry_buckets, spice_keys, servings=Non
     spice_terms = spice_requirements_for_text(text)
     if spice_terms and spice_terms <= spice_keys:
         return None
-    key = pantry_ingredient_identity_key(text)
+    if key is None:
+        key = pantry_ingredient_identity_key(text)
+    bucket = pantry_buckets.get(key)
+    per_person = servings and re.search(r"\bper person\b", normalize_cuisine_text(text))
+    if not bucket and not per_person:
+        return text
     parsed = parse_ingredient(text)
-    if servings and parsed.quantity is not None and re.search(r"\bper person\b", normalize_cuisine_text(text)):
+    if per_person and parsed.quantity is not None:
         parsed.quantity *= max(1, int(servings))
         from recipe_ingredient_adapter import ingredient_with_quantity
         text = ingredient_with_quantity(text, parsed.quantity, parsed.unit)
     required = canonical_quantity(parsed.quantity, parsed.unit, parsed.canonical_name)
-    bucket = pantry_buckets.get(key)
     if not bucket or required.base_quantity is None:
         return text
     if bucket["base_unit"] != required.base_unit:
@@ -3886,7 +3891,7 @@ def _pantry_adjusted_single(ingredient, pantry_buckets, spice_keys, servings=Non
             bucket["base_quantity"],
             bucket["base_unit"],
         )
-        pantry_quantity = convert_quantity(pantry_quantity, required.base_unit, parsed.canonical_name)
+        pantry_quantity = convert_quantity(pantry_quantity, required.base_unit, text)
         pantry_base = pantry_quantity.base_quantity
     else:
         pantry_base = bucket["base_quantity"]
@@ -3896,7 +3901,7 @@ def _pantry_adjusted_single(ingredient, pantry_buckets, spice_keys, servings=Non
         if bucket["base_unit"] == required.base_unit:
             bucket["base_quantity"] = max(0.0, bucket["base_quantity"] - required.base_quantity)
         else:
-            required_in_pantry_units = convert_quantity(required, bucket["base_unit"], parsed.canonical_name)
+            required_in_pantry_units = convert_quantity(required, bucket["base_unit"], text)
             if required_in_pantry_units.base_quantity is not None:
                 bucket["base_quantity"] = max(0.0, bucket["base_quantity"] - required_in_pantry_units.base_quantity)
             else:
@@ -3907,7 +3912,7 @@ def _pantry_adjusted_single(ingredient, pantry_buckets, spice_keys, servings=Non
     remaining = convert_quantity(
         Quantity(remaining_base, required.base_unit, required.dimension, remaining_base, required.base_unit),
         required.unit,
-        parsed.canonical_name,
+        text,
     )
     if remaining.quantity is None:
         return text
