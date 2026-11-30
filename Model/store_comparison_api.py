@@ -69,7 +69,7 @@ def register_store_comparison(app,validated_json_payload,json_error,semantic_rea
                 def calculate():
                     try:
                         pricing.compare_recipes(data['recipes'],data['store_id'],mw_semantic=semantic,
-                            pantry_items=data.get('pantry_items'),on_result=emit)
+                            pantry_items=data.get('pantry_items'),on_result=emit,cancelled=stopped.is_set)
                     except Exception as exc:
                         log_catalog_error(exc,'recipe_store_prices_stream')
                         messages.put({'error':'Recipe prices unavailable.'})

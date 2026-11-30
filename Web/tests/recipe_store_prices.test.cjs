@@ -2,11 +2,17 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 class E{constructor(){this.children=[];this.dataset={};this.isConnected=true;this.listeners={};}append(...n){this.children.push(...n);}replaceChildren(...n){this.children=n;}addEventListener(k,f){this.listeners[k]=f;}}
 const text=n=>[n.textContent||'',...n.children.map(text)].join(' ');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
-function setup(){
+function setup({observe=false}={}){
  const events={},requests=[],cards=[],storeListeners=[];
  const context=vm.createContext({setTimeout,clearTimeout,Intl,AbortController,Event,Promise,getHouseholdSize:()=>2,pantryItems:[],getApiEndpoints:p=>[p],document:{createElement:()=>new E(),addEventListener:(n,f)=>events[n]=f},window:{SNAPP_ACTIVE_STORE:{id:'ctown:PS41_311'},SNAPP_STORES:{subscribe:fn=>storeListeners.push(fn),stores:[{id:'ctown:PS41_311',retailer:'ctown',address:'330 Graham Avenue'},{id:'morton-williams',store_name:'Morton Williams'}]}},fetch:(url,options)=>new Promise(resolve=>requests.push({url,options,finish:(partial=false,overrides={})=>{const payload=JSON.parse(options.body);resolve({ok:true,json:async()=>({store_id:payload.store_id,prices:payload.recipes.map(r=>({id:payload.store_id,recipe_id:r.id,inventory_version:'v2',complete:!partial,basket_total:partial?null:8,checkout_total_known:partial?3:8,unknown_cost_items:partial?[{}]:[],...overrides}))})});}}))});
+ let visibility;
+ if(observe)context.IntersectionObserver=class {
+   constructor(callback){visibility=callback;}
+   observe(){}
+   unobserve(){}
+ };
  for(const file of ['recipe_requirements.js','store_pricing_transport.js','recipe_store_prices.js'])vm.runInContext(fs.readFileSync('Web/'+file,'utf8'),context);
- return {context,requests,events,cards,storeListeners,register(recipe){const card=new E();cards.push(card);context.window.SNAPP_RECIPE_PRICES.register(card,recipe);return card;}};
+ return {context,requests,events,cards,storeListeners,visibility,register(recipe){const card=new E();cards.push(card);context.window.SNAPP_RECIPE_PRICES.register(card,recipe);return card;}};
 }
 test('five cards render immediately and populate with one background batch including quantities and servings',async()=>{
  const s=setup();for(let i=0;i<5;i++)s.register({id:'r'+i,servings:4,ingredients_text:['1 lb ground beef']});
@@ -129,4 +135,22 @@ test('schedule-only events do not cancel or restart an in-flight recipe estimate
  s.events['snapp:shopping-changed']();s.events['snapp:shopping-changed']();await tick();
  assert.equal(s.requests.length,1);assert.equal(s.requests[0].options.signal.aborted,false);
  s.requests[0].finish();await tick();assert.match(text(card),/\$8.00 total/);
+});
+
+
+test('a store switch prices visible cards first and defers older cards until scrolled into view', async()=>{
+ const s=setup({observe:true});
+ const old=s.register({ingredients:['1 cup beans']}), current=s.register({ingredients:['1 cup rice']});
+ s.visibility([{target:current.children[0],isIntersecting:true}]);
+ await tick();
+ assert.deepEqual(JSON.parse(s.requests[0].options.body).recipes.map(r=>r.ingredients),[['1 cup rice']]);
+ s.requests[0].finish();await tick();
+ s.context.window.SNAPP_ACTIVE_STORE.id='morton-williams';
+ s.events['snapp:active-store']();await tick();
+ assert.deepEqual(JSON.parse(s.requests[1].options.body).recipes.map(r=>r.ingredients),[['1 cup rice']]);
+ s.requests[1].finish();await tick();
+ s.visibility([{target:old.children[0],isIntersecting:true}]);await tick();
+ assert.deepEqual(JSON.parse(s.requests[2].options.body).recipes.map(r=>r.ingredients),[['1 cup beans']]);
+ s.requests[2].finish();await tick();
+ assert.match(text(old),/Morton Williams.*\$8.00 total/);
 });

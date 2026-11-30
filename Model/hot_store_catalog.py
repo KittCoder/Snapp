@@ -1,5 +1,5 @@
 """Bounded worker-local store indexes; Supabase remains the versioned source of truth."""
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextvars import copy_context
 import os
@@ -96,9 +96,16 @@ class HotStoreCatalogCache:
         page_workers = 4
         product_count = catalog.metadata.product_count
 
+        rebuild_identities = catalog.feature_version != FEATURE_VERSION
+        source_keys = ('source_url', 'availability', 'retailer', 'store_id')
+        fields = ['feature_json', 'source_position']
+        if not rebuild_identities:
+            fields.append('identity_json')
+        fields.extend(f'{key}:source_json->{key}' for key in source_keys)
+
         def read_page(offset):
             page = catalog.gateway.select('store_products', {
-                'select': 'feature_json,identity_json,source_json,source_position',
+                'select': ','.join(fields),
                 'store_id': 'eq.' + catalog.metadata.id,
                 'inventory_version_id': 'eq.' + catalog.version_id,
                 'order': 'source_position.asc', 'offset': offset, 'limit': page_size})
@@ -106,35 +113,39 @@ class HotStoreCatalogCache:
                 raise CatalogUnavailable('Bulk inventory count differs from verified version')
             return page
 
-        # Read the immutable inventory version in bounded waves. Consume pages
-        # in source order so candidate and optimizer tie-breaking stay identical.
-        offsets = range(0, product_count + 1, page_size)
+        # Refill the bounded window as pages are consumed, preserving source order.
+        offsets = iter(range(0, product_count + 1, page_size))
         with ThreadPoolExecutor(max_workers=page_workers, thread_name_prefix='store-page') as pages:
-            for start in range(0, len(offsets), page_workers):
-                pending = [pages.submit(copy_context().run, read_page, offset)
-                           for offset in offsets[start:start + page_workers]]
-                for future in pending:
-                    page = future.result()
-                    for row in page:
-                        feature = row['feature_json']
-                        pid = feature.get('product_id')
-                        source = row['source_json']
-                        if not isinstance(pid, str) or not pid or pid in seen:
-                            raise CatalogUnavailable('Duplicate or missing bulk product ID')
-                        if catalog.metadata.retailer == 'ctown' and (
-                                source.get('retailer') != 'ctown' or source.get('store_id') != catalog.metadata.store_id):
-                            raise CatalogUnavailable('Cross-store bulk inventory rejected')
-                        seen.add(pid)
-                        # Keep matching/package features and identities, never source row blobs.
-                        rows.append({'feature_json': feature, 'identity_json': row['identity_json'],
-                                     'source_position': row['source_position'],
-                                     'source_json': {k: source.get(k) for k in
-                                                     ('source_url', 'availability', 'retailer', 'store_id')}})
+            def submit(offset):
+                return pages.submit(copy_context().run, read_page, offset)
+
+            pending = deque(submit(offset) for _, offset in zip(range(page_workers), offsets))
+            while pending:
+                page = pending.popleft().result()
+                offset = next(offsets, None)
+                if offset is not None:
+                    pending.append(submit(offset))
+                for row in page:
+                    feature = row['feature_json']
+                    pid = feature.get('product_id')
+                    source = row.get('source_json', row)
+                    if not isinstance(pid, str) or not pid or pid in seen:
+                        raise CatalogUnavailable('Duplicate or missing bulk product ID')
+                    if catalog.metadata.retailer == 'ctown' and (
+                            source.get('retailer') != 'ctown' or
+                            source.get('store_id') != catalog.metadata.store_id):
+                        raise CatalogUnavailable('Cross-store bulk inventory rejected')
+                    seen.add(pid)
+                    record = {'feature_json': feature, 'source_position': row['source_position'],
+                              'source_json': {key: source.get(key) for key in source_keys}}
+                    if not rebuild_identities:
+                        record['identity_json'] = row['identity_json']
+                    rows.append(record)
         if len(rows) != catalog.metadata.product_count:
             raise CatalogUnavailable('Bulk inventory count differs from verified version')
         if not catalog.current():
             raise CatalogUnavailable('Inventory changed during store load')
-        prepared = RequestCatalog(catalog.metadata, rows, rebuild_identities=catalog.feature_version!=FEATURE_VERSION)
+        prepared = RequestCatalog(catalog.metadata, rows, rebuild_identities=rebuild_identities)
         # Build lookup maps once, before the store is advertised as hot.
         service = prepared.builder().match_service
         _ = service.feature_by_id

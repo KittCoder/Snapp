@@ -4199,6 +4199,7 @@ const recipeChat = (() => {
   let currentState = null;
   let activeRequest = null;
   let detailRequest = null;
+  let saleRequest = null;
   let detailVersion = 0;
   const detailCache = new Map();
   let detailRecipe = null;
@@ -4212,21 +4213,29 @@ const recipeChat = (() => {
     detailVersion += 1;
     detailRequest?.abort();
     detailRequest = null;
+    saleRequest?.abort();
+    saleRequest = null;
     detailView.hidden = true;
     history.hidden = !history.childElementCount;
     empty.hidden = Boolean(history.childElementCount);
+    window.SNAPP_RECIPE_PRICES?.refreshVisible?.();
   }
 
-  async function fetchDetail(recipeId, forSchedule = false) {
-    const cacheKey = JSON.stringify({recipeId, forSchedule, locale:getLanguage(),
+  async function fetchDetail(recipeId, forSchedule = false, salesOnly = false) {
+    const cacheKey = JSON.stringify({recipeId, forSchedule, salesOnly, locale:getLanguage(),
       user:currentUser?.id, store:window.SNAPP_ACTIVE_STORE?.id, household:householdSizeInput.value,
       pantry:pantryItems.map(({name,quantity})=>({name,quantity}))});
     const cached = detailCache.get(cacheKey);
     if (cached && Date.now()-cached.time < 2*60*1000) return JSON.parse(JSON.stringify(cached.dish));
     detailCache.delete(cacheKey);
     const controller = new AbortController();
-    detailRequest?.abort();
-    detailRequest = controller;
+    if (salesOnly) {
+      saleRequest?.abort();
+      saleRequest = controller;
+    } else {
+      detailRequest?.abort();
+      detailRequest = controller;
+    }
     const timeout = window.setTimeout(() => controller.abort(), 60000);
     try {
       const response = await fetch(endpoint().replace(/chat$/, "detail"), {
@@ -4234,7 +4243,7 @@ const recipeChat = (() => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           recipe_id: recipeId, for_schedule: forSchedule, include_sale_matches: !forSchedule,
-          include_price_estimate: true, locale: getLanguage(),
+          include_price_estimate: forSchedule, locale: salesOnly ? "en" : getLanguage(),
           household_size: householdSizeInput.value,
           pantry_items: pantryItems.map(({ name, quantity }) => ({ name, quantity })),
         }),
@@ -4249,10 +4258,11 @@ const recipeChat = (() => {
     } finally {
       window.clearTimeout(timeout);
       if (detailRequest === controller) detailRequest = null;
+      if (saleRequest === controller) saleRequest = null;
     }
   }
 
-  async function openRecipeDetail(recipe) {
+  async function openRecipeDetail(recipe, opener) {
     backToResults();
     detailRecipe = recipe;
     const version = detailVersion;
@@ -4260,39 +4270,71 @@ const recipeChat = (() => {
     empty.hidden = true;
     detailView.hidden = false;
     detailView.replaceChildren();
-    const back = textElement("button", "", t("copy.back.to.results", {}));
+    const back = textElement("button", "recipe-chat-detail-back", t("copy.back.to.results", {}));
     back.type = "button";
-    back.addEventListener("click", backToResults);
+    back.addEventListener("click", () => {
+      backToResults();
+      (opener?.isConnected ? opener : history).focus({ preventScroll: true });
+    });
     const feedback = textElement("p", "recipe-chat-text", t("copy.loading.recipe", {}));
     feedback.setAttribute("role", "status");
     detailView.append(back, feedback);
-    // The already-priced result remains visible while full instructions load.
-    const pricePreview = textElement("div", "recipe-chat-price-preview", "");
-    detailView.append(pricePreview);
-    window.SNAPP_RECIPE_PRICES?.register(pricePreview, recipe.pricing_recipe || recipe);
+    detailView.scrollTop = 0;
+    if (opener) back.focus({ preventScroll: true });
+    const inline = recipe.detailLocale === getLanguage() && Object.hasOwn(recipe, "instructions");
+    let pricePreview;
+    if (!inline) {
+      pricePreview = textElement("div", "recipe-chat-price-preview", "");
+      detailView.append(pricePreview);
+      window.SNAPP_RECIPE_PRICES?.register(pricePreview, recipe.pricing_recipe || recipe);
+    }
     try {
-      const dish = await fetchDetail(recipe.id);
+      const dish = inline ? { recipe, localized_recipe: recipe } : await fetchDetail(recipe.id);
       if (version !== detailVersion) return;
-      const canonical = dish.recipe;
-      const full = dish.localized_recipe || canonical;
+      const full = dish.localized_recipe || dish.recipe;
+      const canonical = inline ? recipe.detailPricingRecipe || recipe.pricing_recipe || recipe : dish.recipe;
+      const ingredientText = value => stringList(value.ingredients_text).length
+        ? stringList(value.ingredients_text)
+        : (value.ingredients || []).map(item => item.display || item.measure || item.name);
+      const canonicalLines = ingredientText(canonical);
+      let displayLines = ingredientText(full);
+      if (inline && recipe.detailPricingRecipe && recipe.pricing_recipe) {
+        const key = text => text.trim().replace(/\s+/g, " ");
+        const translations = new Map(ingredientText(recipe.pricing_recipe).map(
+          (source, index) => [key(source), displayLines[index]]));
+        displayLines = canonicalLines.map(source => translations.get(key(source)) || source);
+      }
       const card = recipeCard({
-        ...full, pricing_recipe: canonical, title: full.name || full.title || dish.name, sale_ingredients: dish.sale_ingredients,
-        grocery_estimate: dish.grocery_estimate,
-        canonical_ingredients_text: (canonical.ingredients || []).map((item) => item.display || item.measure || item.name),
-        ingredients_text: (full.ingredients || []).map((item) => item.display || item.measure || item.name),
+        ...full, pricing_recipe: canonical, title: full.name || full.title || dish.name,
+        sale_ingredients: dish.sale_ingredients,
+        canonical_ingredients_text: canonicalLines, ingredients_text: displayLines,
       }, 0, true);
-      pricePreview.remove();
+      pricePreview?.remove();
       detailView.append(card);
       if (full._translation_status && full._translation_status !== "translated") {
         card.append(textElement("p", "recipe-chat-hint", t("copy.recipe.translation.unavailable.showing.original.english")));
       }
-      if (dish.sale_metadata_unavailable) card.append(textElement("p", "recipe-chat-hint", t("copy.sale.information.is.temporarily.unavailable", {})));
-      const servings = formatServings(dish);
+      const showSaleUnavailable = () => card.append(textElement(
+        "p", "recipe-chat-hint", t("copy.sale.information.is.temporarily.unavailable", {})));
+      if (dish.sale_metadata_unavailable) showSaleUnavailable();
+      const servings = full.yield_text || formatServings(dish);
       if (servings) card.append(textElement("p", "", servings));
-      const equipment = stringList(full.equipment);
+      const equipment = [...new Set([...stringList(full.equipment_major), ...stringList(full.equipment_tools), ...stringList(full.equipment)])];
       if (equipment.length) card.append(textElement("p", "", t("copy.equipment.arg0", {arg0: (equipment.join(", "))})));
-      if (!full.instructions) card.append(textElement("p", "", t("copy.cooking.instructions.are.unavailable.for.this.recipe", {})));
+      if (!full.instructions || Array.isArray(full.instructions) && !full.instructions.length) {
+        card.append(textElement("p", "", t("copy.cooking.instructions.are.unavailable.for.this.recipe", {})));
+      }
       feedback.textContent = "";
+      if (inline) {
+        fetchDetail(recipe.id, false, true).then(sales => {
+          if (version !== detailVersion) return;
+          if (sales.sale_metadata_unavailable) showSaleUnavailable();
+          const list = detailIngredientLists.get(card);
+          if (list) addSaleBadges(list, displayLines, canonicalLines, sales.sale_ingredients);
+        }).catch(error => {
+          if (version === detailVersion && error.name !== "AbortError") showSaleUnavailable();
+        });
+      }
       const schedule = textElement("button", "", t("copy.add.to.schedule.d2fc00", {}));
       schedule.type = "button";
       schedule.addEventListener("click", async () => {
@@ -4352,6 +4394,21 @@ const recipeChat = (() => {
   }
 
   const cardRecipes = new WeakMap();
+  const detailIngredientLists = new WeakMap();
+  function addSaleBadges(list, ingredients, canonical, offers = []) {
+    ingredients.forEach((ingredient, index) => {
+      const offer = offers.find(item => item.is_on_sale === true &&
+        (item.recipe_display === (canonical?.[index] || ingredient) || item.recipe_measure === ingredient));
+      if (!offer) return;
+      list.children[index].append(
+        textElement("span", "recipe-sale-badge", t("copy.on.sale", {})),
+        textElement("small", "recipe-sale-offer", t("copy.arg0.arg1.c2a27c", {
+          arg0: offer.product_name || "Matched product",
+          arg1: offer.sale_offer ? ` · ${offer.sale_offer}` : "",
+        }))
+      );
+    });
+  }
   function appendPrice(card, recipe) {
     if (window.SNAPP_RECIPE_PRICES) window.SNAPP_RECIPE_PRICES.register(card, recipe.pricing_recipe || recipe);
   }
@@ -4381,13 +4438,8 @@ const recipeChat = (() => {
       card.append(textElement("p", "recipe-chat-card-label", selected ? t("copy.stored.ingredients", {}) : t("copy.ingredients.include", {})));
       if (selected) {
         const list = recipeItemList(ingredients, (ingredient) => ingredient);
-        ingredients.forEach((ingredient, index) => {
-          const offer = (recipe.sale_ingredients || []).find((item) => (item.recipe_display === (recipe.canonical_ingredients_text?.[index] || ingredient) || item.recipe_measure === ingredient) && item.is_on_sale === true);
-          if (!offer) return;
-          const badge = textElement("span", "recipe-sale-badge", t("copy.on.sale", {}));
-          list.children[index].append(badge);
-          list.children[index].append(textElement("small", "recipe-sale-offer", t("copy.arg0.arg1.c2a27c", {arg0: (offer.product_name || "Matched product"), arg1: (offer.sale_offer ? ` · ${offer.sale_offer}` : "")})));
-        });
+        detailIngredientLists.set(card, list);
+        addSaleBadges(list, ingredients, recipe.canonical_ingredients_text, recipe.sale_ingredients);
         card.append(list);
       } else {
         card.append(textElement("p", "", ingredients.slice(0, 8).join(", ")));
@@ -4408,11 +4460,11 @@ const recipeChat = (() => {
       card.tabIndex = 0;
       card.setAttribute("role", "button");
       card.setAttribute("aria-label", t("copy.view.recipe.arg0", {arg0: (recipe.title || "Recipe")}));
-      card.addEventListener("click", () => openRecipeDetail(recipe));
+      card.addEventListener("click", () => openRecipeDetail(recipe, card));
       card.addEventListener("keydown", (event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
-          openRecipeDetail(recipe);
+          openRecipeDetail(recipe, card);
         }
       });
     }
@@ -4444,6 +4496,7 @@ const recipeChat = (() => {
     const controller = new AbortController();
     activeRequest = controller;
     const timeout = window.setTimeout(() => controller.abort(), 30000);
+    const locale = getLanguage();
     error.hidden = true;
     error.textContent = "";
     empty.hidden = true;
@@ -4458,7 +4511,7 @@ const recipeChat = (() => {
       const response = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message, state: currentState, locale: getLanguage(), household_size: getHouseholdSize(), pantry_items: pantryItems.map(({name, quantity}) => ({name, quantity})) }),
+        body: JSON.stringify({ message, state: currentState, locale, household_size: getHouseholdSize(), pantry_items: pantryItems.map(({name, quantity}) => ({name, quantity})) }),
         signal: controller.signal,
       });
       if (!response.ok) throw new Error("Recipe Chat request failed");
@@ -4472,10 +4525,10 @@ const recipeChat = (() => {
         const results = document.createElement("div");
         results.className = "recipe-chat-results";
         results.setAttribute("aria-label", t("copy.recipes.in.result.order", {}));
-        (data.localized_results || data.results).forEach((recipe, index) => results.append(recipeCard({...recipe, pricing_recipe: data.results[index]}, index)));
+        (data.localized_results || data.results).forEach((recipe, index) => results.append(recipeCard({...recipe, pricing_recipe: data.results[index], detailPricingRecipe: data.detail_pricing_recipes?.[recipe.id], detailLocale: locale}, index)));
         reply.append(results);
       }
-      if (data.selected_recipe) reply.append(recipeCard({...data.localized_selected_recipe || data.selected_recipe, pricing_recipe:data.selected_recipe}, 0));
+      if (data.selected_recipe) reply.append(recipeCard({...data.localized_selected_recipe || data.selected_recipe, pricing_recipe:data.selected_recipe, detailPricingRecipe: data.detail_pricing_recipes?.[data.selected_recipe.id], detailLocale: locale}, 0));
       history.append(reply);
       currentState = data.state;
       input.value = "";
@@ -4520,7 +4573,8 @@ const recipeChat = (() => {
         const { dish } = await response.json();
         const full = dish.localized_recipe || dish.recipe;
         const recipe = {
-          ...binding.recipe, ...full, id: binding.recipe.id,
+          ...binding.recipe, ...full, id: binding.recipe.id, detailLocale: locale, detailPricingRecipe: dish.recipe,
+          ingredients_text: (full.ingredients || []).map(item => item.display || item.measure || item.name),
           title: full.name || full.title || dish.name,
           key_ingredients: (full.ingredients || []).map((item) => item.display || item.measure || item.name),
         };

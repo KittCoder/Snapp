@@ -29,7 +29,7 @@ def extension(service,message,state,extra,pantry,household):
         if extra.get('preferred_ingredients'):
             query=(core.semantic_query+' '+' '.join(extra['preferred_ingredients'])).strip()
             payload=retrieval.search_recipes(query,limit=limit,state=retrieval.SearchState.from_value(core.to_dict()),
-                config=service.config,mode="hybrid",alpha=.7,allow_fallback=True,parse_constraints=False)
+                config=service.config,mode="hybrid",alpha=.7,allow_fallback=True,parse_constraints=False,include_detail=True)
         else:payload=service.search(core,limit=limit)
         results=[chat.public_recipe(r) for r in payload['results']]
         allowed=extra.get('equipment_available',[]);blocked=extra.get('equipment_excluded',[])
