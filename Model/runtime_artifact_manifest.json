@@ -11,7 +11,7 @@
   "normalized_feature_count": 10010,
   "normalized_feature_hash": "b878112a2de36f4ea21f882bb089fb6573deef1c4812182794a5324dd90438f1",
   "normalized_feature_version": "ingredient-foundation-v1",
-  "optimizer_version": "basket-optimizer-v10-counted-produce:871868c127c7",
+  "optimizer_version": "basket-optimizer-v11-produce-bunch:871868c127c7",
   "override_hash": "6b7fce49006487d408fb92f9f5d641f7d056655a0edd437176a7191ee975ac9c",
   "override_version": "snapp-product-overrides-v1",
   "product_row_count": 10010,
