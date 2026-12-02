@@ -32,7 +32,7 @@ from product_compatibility import (
 )
 
 _COUNT_EVIDENCE_PATH=Path(__file__).with_name('verified_package_counts.json')
-OPTIMIZER_VERSION = "basket-optimizer-v11-produce-bunch:"+hashlib.sha256(_COUNT_EVIDENCE_PATH.read_bytes()).hexdigest()[:12]
+OPTIMIZER_VERSION = "basket-optimizer-v12-audited-household:"+hashlib.sha256(_COUNT_EVIDENCE_PATH.read_bytes()).hexdigest()[:12]
 
 
 UNKNOWN = "UNKNOWN"
@@ -466,6 +466,12 @@ def household_portion_grams(ingredient_key,unit):
             if identity.variety=='cherry':return 17.0
             if identity.variety in ('roma','plum'):return 62.0
             if identity.variety is None:return 91.0 if re.search(r'\bsmall\b',text) else 182.0 if re.search(r'\blarge\b',text) else 123.0
+        if identity.subfamily=='potato' and unit=='potato' and not re.search(r'\b(?:baby|fingerling|cooked|boiled|roasted)\b',text):
+            size=re.search(r'\b(small|medium|large)\b',text)
+            if size:return {'small':170.0,'medium':213.0,'large':369.0}[size[1]]  # 170026
+        if identity.subfamily=='carrot' and unit=='carrot' and not re.search(r'\b(?:baby|cooked|boiled|roasted)\b',text):
+            size=re.search(r'\b(small|medium|large)\b',text)
+            if size:return {'small':50.0,'medium':61.0,'large':72.0}[size[1]]  # 170393
         if identity.subfamily=='onion' and unit=='onion':
             return 70.0 if re.search(r'\bsmall\b',text) else 150.0 if re.search(r'\blarge\b',text) else 110.0
         if identity.subfamily=='lettuce' and identity.variety=='romaine':
@@ -504,6 +510,21 @@ def density_for_ingredient(ingredient_key: str | None) -> float | None:
         if identity.state not in (None,'fresh') or re.search(r'\b(?:cooked|boiled|steamed|sauteed|fried|pickled)\b',normalized):return None
         if identity.form=='shredded':return 70/cup
         if identity.form in ('chopped','diced'):return 89/cup
+    # USDA SR Legacy household portions in the bundled FoodData Central data.
+    raw_produce = identity.family=='produce' and identity.state in (None,'fresh') and not re.search(
+        r'\b(?:cooked|boiled|steamed|roasted|fried|pickled|baby carrots)\b',normalized)
+    if raw_produce:
+        if identity.subfamily=='potato' and identity.form=='diced':return 150/cup  # 170026
+        if identity.subfamily=='carrot' and identity.form in ('grated','chopped'):
+            return (110 if identity.form=='grated' else 128)/cup  # 170393
+        if identity.subfamily=='broccoli' and identity.form in ('chopped','diced'):return 88/cup  # 170379
+        if identity.subfamily=='chard' and identity.form=='chopped':return 36/cup  # 169991
+    if identity.canonical=='leavener:baking_soda':return 4.6/tsp  # 175040
+    if identity.canonical=='seasoning:curry_powder':return 2/tsp  # 170924
+    if identity.canonical=='seasoning:onion_powder':return 2.4/tsp  # 171327
+    if identity.family=='seasoning' and identity.form=='ground':
+        grams={'allspice':1.9,'clove':2.1,'nutmeg':2.2,'white_pepper':2.4}.get(identity.subfamily)
+        if grams is not None:return grams/tsp  # 171315, 171321, 171326, 170933
     if identity.family=='seasoning':
         # McCormick Culinary crushed red pepper label: 1/4 tsp = 0.5 g.
         # https://www.webstaurantstore.com/documents/nutrition/932631mccormickpepperredcrushedcrushed.pdf
@@ -514,7 +535,7 @@ def density_for_ingredient(ingredient_key: str | None) -> float | None:
         if identity.subfamily=='paprika':return 2.3/tsp
         if identity.subfamily=='black_pepper' and not re.search(r'peppercorn|whole',normalized):return 2.3/tsp
         if identity.subfamily=='salt' and not re.search(r'kosher|coarse|flakes?|rock',normalized):return 6/tsp
-    if identity.family=='produce' and identity.subfamily=='parsley' and re.search(r'\b(?:dried|flakes)\b',normalized):return .5/tsp
+    if identity.canonical in ('produce:parsley','seasoning:dried_parsley') and re.search(r'\b(?:dried|flakes)\b',normalized):return .5/tsp
     if normalized in DENSITY_G_PER_ML:
         return DENSITY_G_PER_ML[normalized]
     for key, density in DENSITY_G_PER_ML.items():
@@ -863,6 +884,20 @@ def _ingredient_aggregation_signature(ingredient_text: str) -> tuple[str, dict[s
     return "|".join(parts), parsed
 
 
+def coverage_for_ranked_product(required: Quantity, package: PackageInfo,
+                                ingredient_key: str, ranked: RankedCandidate) -> QuantityCoverage:
+    # A measured whole-potato or whole-carrot count cannot price a bag
+    # of sliced, cooked, frozen or baby produce by weight.
+    coverage_key = ingredient_key
+    if (required.base_unit in ('carrot','potato') and package.base_unit=='gram'
+            and (ranked.ontology.get('form') not in (None,'whole')
+                 or ranked.ontology.get('state') not in (None,'fresh')
+                 or ranked.ontology.get('prepared') not in (None,'raw')
+                 or re.search(r'\b(?:baby|fingerling|petite|mini)\b', ranked.product_name,re.I))):
+        coverage_key = None
+    return calculate_coverage(required, package, coverage_key)
+
+
 def candidate_purchase_evaluation(
     ranked: RankedCandidate,
     feature: dict[str, Any],
@@ -873,7 +908,7 @@ def candidate_purchase_evaluation(
     allow_substitutions: bool = False,
 ) -> PurchaseEvaluation:
     package = parse_package_info(feature)
-    coverage = calculate_coverage(required, package, ingredient_key)
+    coverage = coverage_for_ranked_product(required, package, ingredient_key, ranked)
     price = parse_price_info(feature.get("raw_price") or feature.get("price"), feature)
     cost = calculate_cost(coverage, price)
     exclusion_reasons = []
@@ -1219,7 +1254,8 @@ class BasketBuilder:
             product_id = data["top1_product_id"]
             product_name = data["product_name"]
             package = self._package_for_feature(product_id, data["feature"])
-            coverage = calculate_coverage(required, package, data.get("ingredient_key"))
+            coverage = coverage_for_ranked_product(required, package, data.get("ingredient_key") or signature,
+                                                   data["top1_ranked"])
             price = parse_price_info(data["feature"].get("raw_price") or data["feature"].get("price"), data["feature"])
             cost = calculate_cost(coverage, price)
         return BasketItem(

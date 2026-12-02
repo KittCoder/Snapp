@@ -70,6 +70,34 @@ class QuantityIntegrityTests(unittest.TestCase):
                 self.assertEqual(calculate_coverage(canonical_quantity(2, 'bunch'), package,
                                                    '2 bunches carrots').packages_required, 2)
 
+    def test_audited_portions_keep_specific_forms_and_sizes(self):
+        cases = [(1, 'cup', 'chopped carrots', 128), (1, 'cup', 'grated carrots', 110),
+                 (1, 'cup', 'diced potatoes', 150), (2, 'teaspoon', 'curry powder', 4),
+                 (1, 'teaspoon', 'baking soda', 4.6), (2, 'potato', 'large potatoes', 738)]
+        for amount, unit, ingredient, grams in cases:
+            with self.subTest(ingredient=ingredient):
+                result = convert_quantity(canonical_quantity(amount, unit), 'gram', ingredient)
+                self.assertAlmostEqual(result.quantity, grams)
+        for ingredient in ('potatoes', 'roasted large potatoes', 'baby potatoes'):
+            self.assertIsNone(convert_quantity(canonical_quantity(2, 'potato'), 'gram', ingredient).quantity)
+        self.assertIsNone(convert_quantity(canonical_quantity(1, 'cup'), 'gram', 'cooked diced potatoes').quantity)
+
+    def test_measured_whole_counts_cannot_price_sliced_or_baby_produce_by_weight(self):
+        from types import SimpleNamespace
+        from basket_quantity import coverage_for_ranked_product
+        required = canonical_quantity(3, 'carrot')
+        package = parse_package_info({'package_quantity': 1, 'package_unit': 'pound'})
+        for name, identity, expected in [
+            ('Whole carrots', {'form': 'whole', 'state': 'fresh'}, 1),
+            ('Sliced carrots', {'form': 'sliced'}, None),
+            ('Peeled baby carrots', {}, None),
+            ('Petite carrots', {}, None),
+        ]:
+            with self.subTest(product=name):
+                product = SimpleNamespace(product_name=name, ontology=identity)
+                coverage = coverage_for_ranked_product(required, package, '3 medium carrots', product)
+                self.assertEqual(coverage.packages_required, expected)
+
     def test_fractional_and_mixed_container_counts_preserve_package_sizes(self):
         for line,ounces in [('1/2 can tomatoes 28 ounce',14),('1 1/2 can tomatoes 28 ounce',42),('1/2 28-ounce can tomatoes',14)]:
             with self.subTest(line=line):

@@ -85,6 +85,31 @@ class ComparisonTests(unittest.TestCase):
         self.assertFalse(compatibility(describe('8 oz carrots'), canned).allowed)
         self.assertTrue(compatibility(describe('8 oz canned carrots'), canned).allowed)
 
+    def test_audited_heads_match_without_admitting_component_products(self):
+        from product_ontology import compatibility, describe
+        cases = [
+            ('ground tumeric', 'Ground Turmeric', 'Turmeric & Ginger Chicken Broth', {}),
+            ('pumpkin pie spice', 'Pumpkin Pie Spice', 'Pumpkin Pie Spice Cookies', {}),
+            ('taco seasoning', 'Original Taco Seasoning Mix', 'Hot Taco Seasoning Mix', {}),
+            ('taco sauce', 'Original Taco Sauce', 'Taco Seasoning Mix', {}),
+            ('lemon extract', 'Pure Lemon Extract', 'Pure Vanilla Extract', {}),
+            ('crispy rice cereal', 'Rice Krispies Breakfast Cereal', 'Rice Krispies Treats', {}),
+            ('chard', 'Rainbow Swiss Chard', 'Swiss Chard Soup', {}),
+            ('bean sprouts', 'Organic Mung Bean Sprouts', 'Bean Sprouts in Water', {}),
+            ('frozen raspberries', 'Frozen Raspberries', 'Raspberry Jam', {}),
+            ('dry mustard', 'Ground Mustard', 'Country Dijon Stone Ground Mustard',
+             {'source_categories': ['Dried Mustard']}),
+            ('dried parsley', 'Parsley Flakes', 'Fresh Italian Parsley',
+             {'source_categories': ['Spices']}),
+            ('fresh spinach or arugula', 'Fresh Arugula', 'Frozen Spinach', {}),
+            ('red or yellow bell pepper', 'Yellow Bell Pepper', 'Green Bell Pepper', {}),
+        ]
+        for ingredient, expected, rejected, feature in cases:
+            with self.subTest(ingredient=ingredient):
+                query = describe(ingredient)
+                self.assertTrue(compatibility(query, describe(expected, feature=feature, product=True)).allowed)
+                self.assertFalse(compatibility(query, describe(rejected, product=True)).allowed)
+
     def test_incompatible_quantity_dimensions_are_not_complete(self):
         r=self.engine.compare([{'ingredients':['8 oz cheddar cheese','10 fl oz cheddar cheese']}],['a'])['stores'][0];self.assertIsNone(r['basket_total'])
     def test_cache_separates_store_and_quantity_and_rejects_changed_inventory(self):

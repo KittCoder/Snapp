@@ -13,7 +13,7 @@ from food_identity_rules import (FOUNDATION_HEADS, BASIC_COMPOUNDS, COMPOSITE_MA
 
 from structural_identity_policy import (Evidence, REQUIRED_ATTRIBUTES, identity_form, semantic_head, required_evidence, generic_child, attribute_exception, derived_parts, purchased_compound_head, verified_whole_produce_base)
 
-ONTOLOGY_VERSION = 'food-identity-v3.20'
+ONTOLOGY_VERSION = 'food-identity-v3.21'
 
 @dataclass(frozen=True)
 class FoodIdentity:
@@ -360,6 +360,8 @@ def describe(text, *, feature=None, product=False):
     elif has(detection, r'\bbeverages?\b|(?<!to )(?<!can )\bdrinks?\b(?! (?:it|them)\b)'):
         beverage = ('beverage', 'drink', 'drink')
     precision=beverage or purchased_compound_head(detection) or precision_identity(detection)
+    if has(detection,r'\brice krispies (?:treats?|squares?|bars?)\b'):
+        precision=('prepared','cereal_treat','rice krispies')
     snack_head, snack_evidence = butter_snack_head(detection, feature, product, raw)
     if not product and norm(parsed.canonical_name) in ('cracker', 'crackers'):
         snack_head, snack_evidence = ('cracker', 'generic'), 'explicit_snack_head'
@@ -525,8 +527,33 @@ def describe(text, *, feature=None, product=False):
         # Ground is processing, not an anatomical cut. Keep both when named.
         anatomical=next((name for name,pattern in CUTS if name!='ground' and has(detection,rf'\b(?:{pattern})\b')),None)
         if anatomical:values['cut']=anatomical;values['head']=anatomical
+    if product and values.get('canonical') in (
+            'seasoning:oregano','seasoning:sage','seasoning:thyme','seasoning:rosemary',
+            'produce:parsley','produce:basil'):
+        aisles=norm(' '.join(str(value or '') for value in feature.get('source_categories', ())))
+        dry_aisle=has(aisles,r'\b(?:spices|seasonings|dried (?:herbs|oregano|sage|thyme|rosemary|parsley|basil))\b')
+        fresh_aisle=has(aisles,r'\b(?:produce|fresh herbs)\b')
+        if values.get('state')!='fresh' and not fresh_aisle and (
+                dry_aisle or values.get('state')=='dried' or has(detection,r'\b(?:flakes|rubbed)\b')):
+            if values.get('canonical') in ('produce:parsley','produce:basil'):
+                set_identity('seasoning','dried_'+values['subfamily'])
+            values['state']='dried'
+            evidence.append('verified_dried_herb_form')
+    if product and values.get('canonical')=='sauce:mustard' and has(detection,r'\bground mustard\b'):
+        # Prepared stone-ground condiments keep their sauce identity.
+        if not has(detection,r'\b(?:stone|dijon|prepared|squeeze|sqz|coarse|honey|deli)\b'):
+            aisles=norm(' '.join(str(value or '') for value in feature.get('source_categories', ())))
+            if has(aisles,r'\b(?:spices|seasonings|dried mustard)\b'):
+                set_identity('sauce','mustard_powder')
+                values['state']='dried'
+    if values.get('canonical')=='sauce:mustard_powder':
+        values['state']='dried'
     if values.get('family')=='produce' and values.get('subfamily') in ('parsley','basil','chives','mint') and has(detection,r'flakes|freeze[- ]dried'):
+        if values['subfamily'] in ('parsley','basil'):
+            set_identity('seasoning','dried_'+values['subfamily'])
         values['state']='dried';values['form']='flakes'
+    elif values.get('canonical') in ('seasoning:dried_parsley','seasoning:dried_basil') and has(detection,r'\bflakes\b'):
+        values['form']='flakes'
     if product and values.get('family')=='produce' and values.get('subfamily') in ('onion','garlic') and not values.get('state'):
         source_aisles = re.sub(r'[-_]', ' ', ' '.join(str(x) for x in feature.get('source_categories', [])))
         if has(source_aisles, r'\bspices?\b|\bseasonings?\b') and has(detection, r'\b(?:minced|flakes|granulated|dehydrated)\b'):
@@ -619,6 +646,8 @@ def describe(text, *, feature=None, product=False):
         if has(detection,r'\bgreen\b'):values['ripeness']='unripe'
         elif has(detection,r'\bripe\b'):values['ripeness']='ripe'
     if values.get('family')=='tomato' and has(detection,r'with.*(?:chili|chile|jalapeno)|tomatoes.*(?:chili|chile)'):values['flavor']='chili'
+    if values.get('canonical')=='seasoning_blend:taco':
+        values['flavor']=next((f for f in ('hot','mild') if has(detection,rf'\b{f}\b')),None)
     if values.get('family') in ('meat','fish','sauce','bread','cracker','sausage','seed','grain','breadcrumbs','gelatin','dessert_mix'):
         flavors=[(m.start(),v) for v,p in [('honey',r'\bhoney\b'),('sweet',r'\bsweet\b'),('ranch',r'\branch\b'),('cinnamon',r'\bcinnamon\b'),('hot',r'\b(?:hot|spicy)\b'),('chocolate',r'\bchocolate\b'),('apple',r'\bapple\b'),('parmesan',r'\bparmesan\b'),('seasoned',r'\bseasoned\b'),('garlic',r'\bgarlic\b'),('lemon',r'\blemon\b'),('teriyaki',r'\bteriyaki\b'),('barbecue',r'\bbarbecue\b')] for m in regex(p).finditer(detection)]
         # The food-adjacent modifier takes precedence over earlier branding.
@@ -698,7 +727,7 @@ def describe(text, *, feature=None, product=False):
     if product and values.get('family')=='produce' and values.get('state')=='frozen' and not any(feature.get(k) for k in ('canonical_name','category','brand')):
         # A frozen flavor word with an unexplained name cannot establish a raw
         # produce head. Explicit head metadata or a simple produce name suffices.
-        residual_name=re.sub(r'\b(?:frozen|fresh|organic|whole|sliced|diced|chopped|cut|chunks?|spears?|berries|berry|fruits?|vegetables?|oz|lb|lbs|g|kg|ounce|ounces|pounds?|grams?)\b|[0-9]+',' ',detection)
+        residual_name=re.sub(r'\b(?:frozen|fresh|organic|whole|sliced|diced|chopped|cut|chunks?|spears?|berries|berry|raspberr(?:y|ies)|fruits?|vegetables?|oz|lb|lbs|g|kg|ounce|ounces|pounds?|grams?)\b|[0-9]+',' ',detection)
         residual_name=re.sub(rf'\b{re.escape(values["subfamily"].replace("_"," "))}s?\b',' ',residual_name).strip()
         if residual_name:values['ambiguous']=True;evidence.append('unverified_frozen_produce_head')
     if values.get('family')=='produce' and values.get('subfamily')=='cherry':
@@ -777,7 +806,7 @@ def describe(text, *, feature=None, product=False):
         source_aisles = re.sub(r'[-_]', ' ', ' '.join(str(x) for x in feature.get('source_categories', [])))
         if values.get('subfamily') in ('potato', 'sweet_potato', 'cabbage', 'carrot'):
             category = ' '.join(str(feature.get(key) or '') for key in ('category', 'subcategory'))
-            if has(norm(source_aisles + ' ' + category), r'\b(?:canned|tinned) (?:sweet )?(?:potatoes?|cabbage|carrots?)\b'):
+            if has(norm(source_aisles + ' ' + category), r'\b(?:canned|tinned) (?:sweet )?(?:potatoes?|cabbage|carrots?|vegetables?)\b'):
                 values['state'] = 'canned'
                 evidence.append('explicit_canned_produce_category')
         if has(source_aisles, r'\bpickled goods\b'):
@@ -933,6 +962,8 @@ def compatibility(query, product, mode='exact'):
         failures.append('unrequested_yogurt_flavor')
     if query.family in ('meat','fish','sauce','seed','grain','breadcrumbs','gelatin') and query.flavor is None and product.flavor is not None:
         if not (query.family=='sauce' and query.subfamily=='mustard' and product.flavor=='hot'):failures.append('unrequested_flavor')
+    if query.canonical=='seasoning_blend:taco' and not query.flavor and product.flavor=='hot':
+        failures.append('unrequested_hot_taco_seasoning')
     for variant in query.purchase_variants:
         if variant not in product.purchase_variants:failures.append('unverified_purchase_variant:'+variant)
     for claim in query.absence_claims:
@@ -947,6 +978,8 @@ def compatibility(query, product, mode='exact'):
     if query.family=='meat' and query.cut in ('ham','bacon','corned') and query.form=='ground' and product.form in (None,'whole','sliced','block'):equivalent=True
     elif query.form and query.form!=product.form and not (query.family=='dairy' and query.subfamily=='milk' and query.form=='whole'):
         if query.family in CUTTABLE_FAMILIES and query.form in KITCHEN_FORMS and product.form in KITCHEN_FORMS[query.form]:
+            equivalent=True
+        elif query.canonical in ('seasoning:dried_parsley','seasoning:dried_basil') and query.form=='flakes' and product.form is None and product.state=='dried':
             equivalent=True
         elif query.family in ('produce','nuts','seasoning') and query.form=='whole' and product.form is None:equivalent=True
         else:failures.append('form_conflict' if product.form else 'unverified_form')

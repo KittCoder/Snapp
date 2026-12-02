@@ -195,7 +195,7 @@ def purchased_identity(text):
 
 
 def normalize_food_words(text):
-    aliases = {r'\bsause\b':'sauce',r'\bworcesteshire\b':'worcestershire',r'\bgelatine\b':'gelatin',r'\bchick\s+peas?\b':'chickpeas',r'\bwhole\s+grains\b':'whole grain',r'\byoghurt\b':'yogurt',r'\bchiles\b':'chili',r'\bchillies\b':'chili',r'\bcabbages\b':'cabbage',r'\bzucchinis\b':'zucchini',r'\bseason salt\b':'seasoned salt'}
+    aliases = {r'\bsause\b':'sauce',r'\bworcesteshire\b':'worcestershire',r'\bgelatine\b':'gelatin',r'\bchick\s+peas?\b':'chickpeas',r'\bwhole\s+grains\b':'whole grain',r'\byoghurt\b':'yogurt',r'\bchiles\b':'chili',r'\bchillies\b':'chili',r'\bcabbages\b':'cabbage',r'\bzucchinis\b':'zucchini',r'\bseason salt\b':'seasoned salt',r'\btumeric\b':'turmeric',r'\bbeetroots?\b':'beets',r'\bchillis?\b':'chili'}
     for pattern,replacement in aliases.items():text=re.sub(pattern,replacement,text)
     return text
 
@@ -203,6 +203,10 @@ def normalize_food_words(text):
 def query_branches(text):
     """Resolve explicit OR syntax, including shared food heads/modifiers."""
     if not re.search(r'\bor\b',text):return ()
+    pepper_color=re.search(r'\b(red|yellow|orange|green) or (red|yellow|orange|green) bell peppers?\b',text)
+    if pepper_color:
+        return tuple(text[:pepper_color.start()]+color+' bell pepper'+text[pepper_color.end():]
+                     for color in pepper_color.groups())
     form=re.search(r'\b(chopped|minced|ground|shredded|flaked) or (chopped|minced|ground|shredded|flaked)(?: fine)?\b',text)
     if form:return tuple(text[:form.start()]+value+text[form.end():] for value in form.groups())
     cereal=re.search(r'\b(rice|wheat) or (rice|wheat) cereal\b',text)
@@ -225,6 +229,10 @@ def query_branches(text):
     parts=re.split(r'\bor\b',text,maxsplit=1)
     if len(parts)!=2:return ()
     left,right=parts
+    # Leading freshness can scope over the recognized leafy-green pair.
+    if re.search(r'\bfresh (?:baby )?(?:spinach|arugula)\s*$',left) and re.match(
+            r'\s*(?:baby )?(?:arugula|spinach)(?:\s|$)',right):
+        right='fresh '+right.strip()
     # Shared purchase head in "chicken or vegetable stock".
     shared=re.search(r'\b(stock|broth|milk|cheese|vinegar|steak|cereal|beans|oil)\b',right)
     if shared and not re.search(r'\b'+shared.group()+r'\b',left):left+=' '+shared.group()
@@ -275,7 +283,7 @@ FINAL_HEADS = (
  ('pickle','caper',r'capers?'),
  ('nuts','generic',r'\bnuts\b'),
 )
-PURCHASED_FINAL_FAMILIES={'sausage','deli_meat','produce_mix','dressing','pickle','tea','cookie','breadcrumbs','confection','chocolate','cereal','dessert_mix','gravy'}
+PURCHASED_FINAL_FAMILIES={'sausage','deli_meat','produce_mix','dressing','pickle','tea','cookie','breadcrumbs','confection','chocolate','cereal','dessert_mix','gravy','seasoning_blend'}
 
 
 def final_identity(text):
@@ -347,6 +355,21 @@ def strip_micro_head(text,family,subfamily):
 
 # Precision-hardening heads: outer compounds before their component words.
 PRECISION_HEADS = (
+ ('seasoning_blend','pumpkin_pie',r'pumpkin pie spice'),
+ ('seasoning_blend','taco',r'taco seasoning(?: mix)?'),
+ ('seasoning_blend','chinese_five_spice',r'(?:chinese )?(?:five|5) spice(?: powder| seasoning| blend)?'),
+ ('sauce','taco',r'taco sauce'),
+ ('extract','lemon',r'lemon extract'),
+ ('cereal','crisp_rice',r'(?:crispy|crisped) rice cereal|rice krispies(?: breakfast cereal)?'),
+ ('sauce','mustard_powder',r'dry mustard|mustard powder'),
+ ('produce','arugula',r'arugula'),
+ ('produce','leek',r'leeks?'),
+ ('produce','chard',r'(?:(?:swiss|rainbow|red|green) )?chard'),
+ ('produce','kale',r'kale'),
+ ('produce','raspberry',r'raspberr(?:y|ies)'),
+ ('produce','bean_sprouts',r'(?:mung )?bean sprouts?'),
+ ('produce','okra',r'okra'),
+
  ('beans','black_eyed',r'black[- ]eyed peas?'),
  ('beans','lima',r'garrofo|garrofó'),
  ('fish','rockfish',r'rockfish|rock cod'),
@@ -399,6 +422,9 @@ def precision_identity(text):
     for family,subfamily,pattern in PRECISION_HEADS:
         match=re.search(r'\b(?:'+pattern+r')\b',text)
         if match:
+            if (family,subfamily)==('cereal','crisp_rice') and re.search(r'\b(?:treats?|squares?|bars?|marshmallows?)\b',text):continue
+            if family=='produce' and subfamily in ('raspberry','arugula','kale','bean_sprouts','okra','leek','chard') and re.search(
+                    r'\b(?:gelatin|jam|preserves|fruit spread|farro|quinoa|flavou?red|creamer|in water|fried|breaded)\b',text):continue
             if family in ('nuts','beans','cocoa','tofu') and re.search(r'\b(?:milk|flour|butter|sauce|soup|drink|juice|spread|cereal)\b',text[match.end():]):continue
             if family=='extract' and re.search(r'\b(?:pudding|yogurt|milk|cream|syrup|cereal|cookies?|cake|drink|coffee)\b',text):continue
             return family,subfamily,match.group()
