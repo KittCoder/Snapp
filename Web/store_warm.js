@@ -4,7 +4,7 @@
   let last=null;const pending=new Set();
   function warm(){
     const id=window.SNAPP_ACTIVE_STORE?.id;
-    if(!id||id===last||!window.SNAPP_STORES.stores.some(s=>s.id===id))return;
+    if(!id||id.startsWith('key_food:')||id===last||!window.SNAPP_STORES.stores.some(s=>s.id===id))return;
     last=id;
     if(pending.has(id))return;
     pending.add(id);

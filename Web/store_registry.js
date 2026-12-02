@@ -10,7 +10,13 @@
     const seen=new Set();
     return rows.filter(s=>s&&typeof s.id==='string'&&!seen.has(s.id)&&seen.add(s.id)&&s.active!==false&&s.status!=='INACTIVE').map(s=>Object.fromEntries(fields.map(k=>[k,s[k]??null])));
   }
-  try { const cached=JSON.parse(localStorage.getItem(key)); if(cached&&Date.now()-cached.time<ttl&&cached.time<=Date.now())stores=normalize(cached.stores); } catch(_){}
+  const bundled=normalize((window.SNAPP_KEY_FOOD_LOCATIONS||[]).map(row=>({
+    ...row, inventory_version:row.catalog_file?.split('?v=')[1],
+  })));
+  const bundledIds=new Set(bundled.map(row=>row.id));
+  const withKeyFood=rows=>[...rows.filter(row=>!bundledIds.has(row.id)),...bundled];
+  stores=bundled;
+  try { const cached=JSON.parse(localStorage.getItem(key)); if(cached&&Date.now()-cached.time<ttl&&cached.time<=Date.now())stores=withKeyFood(normalize(cached.stores)); } catch(_){}
   function emit(){for(const listener of listeners)listener(stores,error);}
   async function load(){
     if(pending)return pending;
@@ -22,7 +28,7 @@
           try{const response=await fetch(endpoint);if(!response.ok)throw new Error('Registry unavailable');result=normalize((await response.json()).stores);break;}catch(e){last=e;}
         }
         if(!result)throw last||new Error('Registry unavailable');
-        stores=result;error=null;fetched=true;
+        stores=withKeyFood(result);error=null;fetched=true;
         try{localStorage.setItem(key,JSON.stringify({time:Date.now(),stores}));}catch(_){}
       }catch(e){error=e;}
       settled=true;emit();return stores;

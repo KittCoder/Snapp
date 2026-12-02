@@ -12,7 +12,10 @@
     });
     const work=async()=>{
       let error;
-      for(const endpoint of getApiEndpoints(path)){
+      const storeId=path==='/api/recipes/store-prices'?body.store_id:
+        path==='/api/shopping/compare'&&body.store_ids?.length===1?body.store_ids[0]:null;
+      const endpoints=storeId?.startsWith('key_food:')?['/api/key-food',...getApiEndpoints(path)]:getApiEndpoints(path);
+      for(const endpoint of endpoints){
         if(controller.signal.aborted)throw new Error('Pricing request cancelled');
         try{
           const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',...(onPrice?{'Accept':'application/x-ndjson'}:{})},signal:controller.signal,body:JSON.stringify(body)});

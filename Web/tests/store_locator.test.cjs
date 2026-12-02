@@ -4,9 +4,9 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const {performance}=require('node:perf_hooks');
 const read=name=>fs.readFileSync(`${__dirname}/../${name}`,'utf8');
-function setup(cached,network){
+function setup(cached,network,bundled){
  const values=new Map(cached?[['snapp:stores:v1',JSON.stringify(cached)]]:[]),requests=[];
- const context=vm.createContext({window:{},console,Date,Set,localStorage:{getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v)},document:{getElementById:()=>null},getApiEndpoints:p=>[p],fetch:async url=>{requests.push(url);return {ok:true,json:async()=>({stores:await network()})};}});
+ const context=vm.createContext({window:{SNAPP_KEY_FOOD_LOCATIONS:bundled},console,Date,Set,localStorage:{getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v)},document:{getElementById:()=>null},getApiEndpoints:p=>[p],fetch:async url=>{requests.push(url);return {ok:true,json:async()=>({stores:await network()})};}});
  for(const name of ['nyc_zip_centroids.js','store_registry.js','store_locator.js'])vm.runInContext(read(name),context);
  return {context,api:context.window.SNAPP_STORES,rank:context.window.SNAPP_RANK_STORES,requests,values};
 }
@@ -43,24 +43,23 @@ class Element {
  append(...nodes){this.children.push(...nodes);} replaceChildren(...nodes){this.children=nodes;}
  setAttribute(){} addEventListener(event,fn){this.listeners[event]=fn;}
 }
-test('ZIP ranks stores, selects Key Food for matching, and opens its catalog independently',async()=>{
- const keyFood={id:'key_food:1766',retailer:'key_food',store_name:'Key Food',address:'256 E. 167th St.',latitude:40.82933,longitude:-73.908134,product_count:10};
- const s=setup(null,async()=>[...stores,keyFood]);const ids=['my-store-form','my-zip-code','my-store-results','my-store-status','my-store-start','my-store-map','my-store-source','selected-store-list'];
+test('a bundled Key Food location is selectable even when the live registry omits it',async()=>{
+ const keyFood={id:'key_food:1766',retailer:'key_food',store_name:'Key Food',address:'256 E. 167th St.',latitude:40.82933,longitude:-73.908134,product_count:10,catalog_file:"1766.json?v=abc"};
+ const s=setup(null,async()=>stores,[keyFood]);const ids=['my-store-form','my-zip-code','my-store-results','my-store-status','my-store-start','my-store-map','my-store-source','selected-store-list'];
  const nodes=Object.fromEntries(ids.map(id=>[id,new Element('div')])),events={};
  s.context.document={getElementById:id=>nodes[id],createElement:tag=>new Element(tag),addEventListener:(name,fn)=>events[name]=fn,dispatchEvent:event=>events[event.type]?.(event)};
  s.context.Event=class{constructor(type){this.type=type;}};
  s.context.window.SNAPP_ACTIVE_STORE={id:null,select(id){this.id=id;s.values.set('snapp:active-store:v1',id);events['snapp:active-store']();}};
  await s.api.load();
- s.context.window.SNAPP_KEY_FOOD_LOCATIONS=[{...keyFood,catalog_file:'1766.json?v=abc'}];
- let opened;
- s.context.window.SNAPP_OPEN_KEY_FOOD=store=>opened=store;
+ assert.equal(s.api.stores.find(row=>row.id===keyFood.id).inventory_version,'abc');
  vm.runInContext(read('store_locator.js'),s.context);
  const list=nodes['my-store-results'];
  assert.equal(list.children.length,0);
  const input=nodes['my-zip-code'];input.value='10456';input.listeners.input();
  assert.match(nodes['my-store-status'].textContent,/Stores near 10456/);
  assert.equal(list.children.length,24);
- const [action,browse]=list.children[0].children.slice(-2);
+ const action=list.children[0].children.at(-1);
+ assert.equal(list.children[0].children.filter(node=>node.tag==='button').length,1);
  assert.equal(action.disabled,false);
  assert.equal(list.children.filter(card=>card.children.some(button=>button.value===keyFood.id)).length,1);
  assert.equal(action.value,keyFood.id);
@@ -68,10 +67,6 @@ test('ZIP ranks stores, selects Key Food for matching, and opens its catalog ind
  action.listeners.click();
  assert.equal(s.context.window.SNAPP_ACTIVE_STORE.id,keyFood.id);
  assert.match(nodes['selected-store-list'].children[0].children.at(-1).textContent,/ingredient matching/);
- browse.listeners.click();
- assert.equal(opened.id,keyFood.id);
- assert.equal(opened.catalog_file,'1766.json?v=abc');
- assert.equal(s.context.window.SNAPP_ACTIVE_STORE.id,keyFood.id);
  input.value='11211';input.listeners.input();
  const first=list.children[0].children.at(-1);
  first.listeners.click();

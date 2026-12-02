@@ -34,9 +34,14 @@
       ]
     }
   ],
+  "functions": {
+    "api/key-food.py": {
+      "excludeFiles": "{Model/tests/**,Model/evaluation/**,Model/morton_williams_vector_index/**,Model/*recipes*,Model/*.csv,Model/morton_williams_product_features.json,Model/database.scrape-*.json,Web/assets/**,data/**,dist/**,docs/**,supabase/**,deploy/**}"
+    }
+  },
   "rewrites": [
     {
-      "source": "/((?!.*\\.).*)",
+      "source": "/((?!api(?:/|$)|.*\\.).*)",
       "destination": "/index.html"
     }
   ],

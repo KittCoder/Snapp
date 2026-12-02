@@ -17,3 +17,17 @@ test('NDJSON prices arrive before EOF, including split records and multibyte tex
  await new Promise(resolve=>setImmediate(resolve));assert.equal(received.length,1);assert.equal(received[0].price.label,'Café');
  next({done:true});const result=await request;assert.equal(result.prices.length,1);assert.equal(s.timers.size,0);
 });
+
+test('Key Food recipe and shopping requests use the same-origin matcher',async()=>{
+ const calls=[];
+ const s=transport(async(url,{body})=>{
+  calls.push([url,JSON.parse(body)]);
+  return {ok:true,json:async()=>({})};
+ });
+ await s.request('/api/recipes/store-prices',{store_id:'key_food:1766',recipes:[]});
+ await s.request('/api/shopping/compare',{store_ids:['key_food:1323'],recipes:[]});
+ await s.request('/api/shopping/compare',{store_ids:['ctown:PS41_311'],recipes:[]});
+ assert.deepEqual(calls.map(([url])=>url),['/api/key-food','/api/key-food','/api/shopping/compare']);
+ assert.equal(calls[0][1].store_id,'key_food:1766');
+ assert.deepEqual(calls[1][1].store_ids,['key_food:1323']);
+});

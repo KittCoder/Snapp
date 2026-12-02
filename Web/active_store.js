@@ -86,6 +86,7 @@
   window.SNAPP_STORES.subscribe(stores=>{
     if(!stores.length){paint();return;}
     if(!stores.some(s=>s.id===id)){
+      if(!window.SNAPP_STORES.settled){paint();return;}
       id=null;result=null;++sequence;controller?.abort();
       try{localStorage.removeItem(key);}catch(_){}
       document.dispatchEvent(new Event('snapp:active-store'));

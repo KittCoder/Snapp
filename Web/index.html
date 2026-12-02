@@ -977,25 +977,6 @@
       </section>
     </main>
 
-    <dialog id="key-food-catalog" class="dish-modal key-food-catalog" aria-labelledby="key-food-heading">
-      <div class="dish-modal-header">
-        <h3 id="key-food-heading">Key Food catalog</h3>
-        <form method="dialog"><button type="submit" aria-label="Close Key Food catalog">&times;</button></form>
-      </div>
-      <p>Recorded listings and offers for this store. Coverage is partial and stock is unknown.</p>
-          <p id="key-food-status" role="status" aria-live="polite"></p>
-          <div id="key-food-content" hidden>
-            <div class="key-food-controls" role="group" aria-label="Catalog view">
-              <button type="button" data-key-food-view="products" aria-pressed="true">Products</button>
-              <button type="button" data-key-food-view="offers" aria-pressed="false">Deals &amp; coupons</button>
-              <button type="button" data-key-food-view="flyers" aria-pressed="false">Weekly ads</button>
-            </div>
-            <label id="key-food-search-label">Search this catalog <input id="key-food-search" type="search" placeholder="Try rice or chicken"></label>
-            <div id="key-food-results"></div>
-            <a id="key-food-source" rel="noopener noreferrer" target="_blank">View this store on Key Food</a>
-          </div>
-    </dialog>
-
     <dialog id="dish-modal" class="dish-modal">
       <div class="dish-modal-header">
         <h3 id="dish-modal-title"></h3>
@@ -1010,16 +991,15 @@
     <script src="i18n.js"></script>
     <script src="app.js"></script>
     <script src="nyc_zip_centroids.js"></script>
+    <script src="key_food/locations.js"></script>
     <script src="store_registry.js"></script>
     <script src="recipe_requirements.js"></script>
     <script src="store_pricing_transport.js"></script>
     <script src="quantity_display.js"></script>
     <script src="active_store.js"></script>
     <script src="store_warm.js"></script>
-    <script src="key_food/locations.js"></script>
     <script src="store_locator.js"></script>
     <script src="store_comparison.js"></script>
     <script src="recipe_store_prices.js"></script>
-    <script src="key_food_catalog.js"></script>
   </body>
 </html>

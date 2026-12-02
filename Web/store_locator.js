@@ -17,12 +17,11 @@
   window.SNAPP_RANK_STORES=rank;
   const form=document.getElementById('my-store-form');if(!form)return;
   const input=document.getElementById('my-zip-code'),results=document.getElementById('my-store-results'),status=document.getElementById('my-store-status');
-  const keyFood = window.SNAPP_KEY_FOOD_LOCATIONS || [];
   const more = document.getElementById('my-store-more');
   const mapToggle = document.getElementById('my-store-map-toggle');
   const mapElement = document.getElementById('my-store-map');
   const pageSize = 24;
-  let stores=keyFood, failure=null, chain='all', limit=pageSize, mapOpen=false;
+  let stores=[], failure=null, chain='all', limit=pageSize, mapOpen=false;
   document.querySelector?.('.store-recipe-link')?.addEventListener('click',event=>{
     const navigation=document.querySelector('[data-target="recipe-chat"]');
     if(navigation){event.preventDefault();navigation.click();}
@@ -81,14 +80,8 @@
       button.type='button';button.value=store.id;
       button.setAttribute('aria-pressed',String(active));
       button.addEventListener('click',()=>window.SNAPP_ACTIVE_STORE.select(store.id));
-      button.disabled=!registry.stores.some(s=>s.id===store.id && s.product_count>0);
+      button.disabled=!(store.product_count>0);
       item.append(identity,meta,button);
-      if(isKeyFood){
-        const browse=el('button','View catalog');
-        browse.type='button';browse.className='key-food-browse';
-        browse.addEventListener('click',()=>window.SNAPP_OPEN_KEY_FOOD?.(store));
-        item.append(browse);
-      }
       results.append(item);
     }
     if(more)more.hidden=visible.length>=matches.length;
@@ -129,6 +122,5 @@
   function lookup(){limit=pageSize;input.value=input.value.trim().replace(/\D/g,'').slice(0,5);try{localStorage.setItem('snapp:locator-zip',input.value);}catch(_){}render();}
   input.addEventListener('input',lookup);form.addEventListener('submit',e=>{e.preventDefault();lookup();});
   document.addEventListener('snapp:comparison-selection',render);
-  registry.subscribe((rows,error)=>{const apiIds=new Set(rows.map(s=>s.id));const localById=new Map(keyFood.map(s=>[s.id,s]));
-    stores=[...rows.map(s=>({...localById.get(s.id),...s})),...keyFood.filter(s=>!apiIds.has(s.id))];failure=error;render();});registry.load();
+  registry.subscribe((rows,error)=>{stores=rows;failure=error;render();});registry.load();
 })();
