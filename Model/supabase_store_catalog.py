@@ -11,6 +11,7 @@ from urllib.parse import urlparse
 import requests
 from catalog_diagnostics import catalog_operation, safe_message
 from catalog_timing import timed, timing
+from store_weight_pricing import with_store_weight_terms
 from basket_quantity import BasketBuilder, recipe_ingredients
 from product_compatibility import MATCHER_VERSION, ProductMatchService, profile_from_query
 from product_retrieval import ProductCandidateRetriever
@@ -306,7 +307,7 @@ class RequestCatalog:
     def __init__(self, metadata, rows, rebuild_identities=False):
         self.metadata = metadata
         self._rows = {r['feature_json']['product_id']:r['source_json'] for r in rows}
-        features = [r['feature_json'] for r in rows]
+        features = [with_store_weight_terms(r['feature_json'], r['source_json']) for r in rows]
         retriever = BoundedMortonRetriever(features) if metadata.retailer=='morton_williams' else MemoryRetriever(features,metadata.id)
         service = ProductMatchService(retriever=retriever)
         if metadata.retailer=='morton_williams':

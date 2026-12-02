@@ -1,9 +1,8 @@
 /* Canonical active store and request-scoped basket. Backend owns all price caching. */
 (() => {
   'use strict';
-  const key='snapp:active-store:v1';
-  let id=null,result=null,sequence=0,controller=null,status="idle";
-  try{id=localStorage.getItem(key);}catch(_){}
+  let accountId=null,id=null,result=null,sequence=0,controller=null,status="idle";
+  const storageKey=()=>`snapp:active-store:v2:${accountId}`;
   const node=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
   const cache=new Map();let pending=null,currentKey=null;
   const list=document.getElementById('shopping-list');
@@ -77,21 +76,25 @@
     })();
     pending={key:requestKey,promise};return promise;
   }
-  window.SNAPP_ACTIVE_STORE={get id(){return id;},get result(){return result;},get status(){return status;},refresh:()=>refresh(true),
-    select(next){if(!window.SNAPP_STORES.stores.some(s=>s.id===next))return;id=next;result=null;try{localStorage.setItem(key,id);}catch(_){}document.dispatchEvent(new Event('snapp:active-store'));return refresh(false);},
+  function announce(){document.dispatchEvent(new Event('snapp:active-store'));}
+  function setAccount(next){
+    if(next===accountId)return;
+    accountId=next;
+    ++sequence;controller?.abort();pending=null;currentKey=null;cache.clear();
+    id=null;result=null;status='idle';
+    if(accountId){try{id=localStorage.getItem(storageKey())||null;}catch(_){}}
+    syncRegistry(window.SNAPP_STORES.stores);
+    announce();
+  }
+  window.SNAPP_ACTIVE_STORE={get accountId(){return accountId;},get id(){return id;},get result(){return result;},get status(){return status;},refresh:()=>refresh(true),setAccount,
+    select(next){if(!accountId||!window.SNAPP_STORES.stores.some(s=>s.id===next))return;id=next;result=null;try{localStorage.setItem(storageKey(),id);}catch(_){}announce();return refresh(false);},
     items(){if(!result||result.id!==id)return [];return result.product_selections.map((p,index)=>({...p,store_id:id,store_name:result.store_name,inventory_version:result.inventory_version,package_price:p.deal?.package_price,cost_known:p.checkout_cost!=null,id:`${id}:${p.product_id}:${index}`,name:p.display_name||p.ingredients[0],requestedIngredient:p.display_name||p.ingredients[0],productName:p.product_name,pantryName:p.pantry_transfer?.name || (p.ingredients?.[0]||p.display_name||'').replace(/^\s*\d+(?:\.\d+)?(?:\s+\d+\/\d+|\/\d+)?\s*(?:(?:fluid ounces?|fl oz|ounces?|oz|pounds?|lbs?|grams?|g|milliliters?|ml|liters?|cups?|tablespoons?|teaspoons?|count|each|slices?|cloves?)\b\s*)?/i,''),pantryQuantity:p.pantry_transfer?.quantity || (p.total_required?.quantity!=null?`${p.total_required.quantity} ${p.total_required.unit||''}`:null),quantity:p.total_required?.quantity!=null?(window.SNAPP_FORMAT_QUANTITY?.(p.total_required)||`${p.total_required.quantity} ${p.total_required.unit||''}`):p.packages_needed==null?'Quantity unverified':`${p.packages_needed} package(s)`,dishName:'Scheduled meals',category:'Other',deal:p.deal}));}
   };
   document.addEventListener('snapp:shopping-changed',()=>refresh(false));
-  let restored=false;
-  window.SNAPP_STORES.subscribe(stores=>{
-    if(!stores.length){paint();return;}
-    if(!stores.some(s=>s.id===id)){
-      if(!window.SNAPP_STORES.settled){paint();return;}
-      id=null;result=null;++sequence;controller?.abort();
-      try{localStorage.removeItem(key);}catch(_){}
-      document.dispatchEvent(new Event('snapp:active-store'));
-    }
+  function syncRegistry(stores){
+    if(id&&stores.some(s=>s.id===id)&&!currentKey){refresh();return;}
     paint();
-    if(!restored&&id){restored=true;refresh();}
-  });
+  }
+  window.SNAPP_STORES.subscribe(syncRegistry);
+  if(typeof currentUser!=='undefined'&&currentUser?.id)setAccount(currentUser.id);
 })();

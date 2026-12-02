@@ -102,6 +102,11 @@ class HotStoreCatalogCache:
         if not rebuild_identities:
             fields.append('identity_json')
         fields.extend(f'{key}:source_json->{key}' for key in source_keys)
+        weight_keys = ('product_pricing_type', 'unit_of_measurement', 'minimum_quantity',
+                       'quantity_increment', 'maximum_quantity')
+        if catalog.metadata.retailer == 'ctown':
+            fields.append('price_basis')
+            fields.extend(f'{key}:source_json->source_metadata->{key}' for key in weight_keys)
 
         def read_page(offset):
             page = catalog.gateway.select('store_products', {
@@ -136,8 +141,12 @@ class HotStoreCatalogCache:
                             source.get('store_id') != catalog.metadata.store_id):
                         raise CatalogUnavailable('Cross-store bulk inventory rejected')
                     seen.add(pid)
+                    public = {key: source.get(key) for key in source_keys}
+                    if catalog.metadata.retailer == 'ctown':
+                        public['price_basis'] = source.get('price_basis')
+                        public['source_metadata'] = source.get('source_metadata') or {key: source.get(key) for key in weight_keys}
                     record = {'feature_json': feature, 'source_position': row['source_position'],
-                              'source_json': {key: source.get(key) for key in source_keys}}
+                              'source_json': public}
                     if not rebuild_identities:
                         record['identity_json'] = row['identity_json']
                     rows.append(record)

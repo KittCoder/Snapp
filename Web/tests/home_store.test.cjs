@@ -56,6 +56,7 @@ test('refresh waits for the profile without ever opening onboarding for a comple
  for(const name of ['clearUserScopedTransientState','renderNavigationForAuthState','renderAccountForAuthState','syncSettingsFromUserInfo','syncSnapCalculatorHouseholdSize','renderHomeForAuthState','loadSavedStores','loadPantryItems','loadFavoriteRecipes','loadScheduledMeals','setAuthStatus','syncOnboardingFromUserInfo'])c[name]=()=>{};
  c.getDisplayUsername=()=> 'fixture';c.ensureUserInfo=()=>new Promise(r=>resolve=r);c.repairOnboardingCompletionIfNeeded=async(user,info)=>info;
  c.window.SNAPP_STORES.load=()=>assert.fail('Account setup must not wait for store selection');
+ c.window={};
  vm.runInContext(source.slice(source.indexOf('async function renderAuthState('),source.indexOf('async function handleSignOut(')),c);
  const pending=c.renderAuthState({id:'user'});
  assert.deepEqual(panels,['account-loading']);assert.equal(c.isAccountSetupPending(),true);assert.equal(c.isOnboardingRequired(),false);

@@ -8,6 +8,7 @@ from product_compatibility import ProductMatchService,DEFAULT_OVERRIDES_PATH
 from ingredient_normalization import parse_package_size
 from product_ontology import FoodIdentity,IdentityCatalog
 from basket_quantity import BasketBuilder,get_basket_builder
+from store_weight_pricing import with_store_weight_terms
 
 ROOT=Path(__file__).resolve().parents[1]
 class CatalogError(ValueError):pass
@@ -66,6 +67,9 @@ class StoreCatalog:
                     if isinstance(saved,dict) and payload.get('identities_sha256')==checksum(saved) and set(saved)=={f['product_id'] for f in cached if f.get('eligible_for_retrieval')}:identities=saved
             except (OSError,ValueError,KeyError,TypeError):pass
         if features is None:features=[feature_for(row) for row in rows]
+        if self.metadata.retailer == 'ctown':
+            source_by_pid = {r['source_product_id']: r for r in rows}
+            features = [with_store_weight_terms(f, source_by_pid[f['product_id']]) for f in features]
         service=ProductMatchService(retriever=MemoryRetriever(features,self.metadata.store_id))
         if identities is not None:
             def restore(data):

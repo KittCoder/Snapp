@@ -7,7 +7,7 @@ import math
 import re
 import time
 from dataclasses import asdict, dataclass, field
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, ROUND_HALF_UP, ROUND_CEILING
 from typing import Any
 from functools import lru_cache
 from pathlib import Path
@@ -32,7 +32,7 @@ from product_compatibility import (
 )
 
 _COUNT_EVIDENCE_PATH=Path(__file__).with_name('verified_package_counts.json')
-OPTIMIZER_VERSION = "basket-optimizer-v13-audited-household:"+hashlib.sha256(_COUNT_EVIDENCE_PATH.read_bytes()).hexdigest()[:12]
+OPTIMIZER_VERSION = "basket-optimizer-v14-audited-household:"+hashlib.sha256(_COUNT_EVIDENCE_PATH.read_bytes()).hexdigest()[:12]
 
 
 UNKNOWN = "UNKNOWN"
@@ -207,6 +207,7 @@ class PackageInfo:
     item_count: float | None = None
     item_unit: str | None = None
     item_count_source: str | None = None
+    store_weight_terms: tuple[float, float, float | None] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -494,6 +495,8 @@ def density_for_ingredient(ingredient_key: str | None) -> float | None:
     cup=VOLUME_TO_MILLILITER['cup'];tsp=VOLUME_TO_MILLILITER['teaspoon']
     if identity.family=='flour' and identity.subfamily=='all_purpose':return 120/cup
     if identity.family=='cheese' and identity.subfamily=='parmesan' and re.search(r'\bgrated\b',normalized):return 100/cup
+    if identity.family=='nuts' and identity.subfamily=='peanut' and re.search(r'\bdry[ -]roasted\b|\broasted peanuts? dry\b',normalized):
+        return 146/cup  # USDA SR Legacy 173806
     if identity.family=='breadcrumbs':
         if re.search(r'\bpanko\b',normalized):return 50/cup
         if not re.search(r'\b(?:fresh|soft|moist)\b',normalized):
@@ -521,6 +524,7 @@ def density_for_ingredient(ingredient_key: str | None) -> float | None:
     raw_produce = identity.family=='produce' and identity.state in (None,'fresh') and not re.search(
         r'\b(?:cooked|boiled|steamed|roasted|fried|pickled|baby carrots)\b',normalized)
     if raw_produce:
+        if identity.subfamily=='ginger' and identity.form in ('grated','minced'):return 2/tsp  # 169231
         if identity.subfamily=='parsley' and identity.form=='chopped':return 60/cup  # 170416
         # Midpoint of King Arthur's 121–150 g/cup for grated or shredded
         # zucchini. Used only as an approximate recipe-to-purchase conversion.
@@ -569,6 +573,11 @@ def _first_number(text: str) -> float | None:
 def _parse_package_info(feature: dict[str, Any] | None) -> PackageInfo:
     feature = feature or {}
     warnings: list[str] = list(feature.get("package_parse_warnings") or [])
+    terms = feature.get("store_weight_terms")
+    if terms:
+        return PackageInfo(None, "pound", base_unit="gram", sold_by_weight=True, variable_weight=True,
+                           source="store_purchase_terms", confidence="high", store_weight_terms=terms,
+                           warnings=["Estimated weight price; actual checkout may vary"])
     confidence = feature.get("package_parse_confidence") or "unknown"
     source_text = feature.get("raw_unit_text") or feature.get("package_size") or feature.get("unit")
     # Older snapshots marked exact qt/pt labels unknown. Repair only that
@@ -773,6 +782,16 @@ def calculate_coverage(required: Quantity, package: PackageInfo, ingredient_key:
             else:
                 warnings.append('unknown conversions')
                 return QuantityCoverage(required,package,None,None,converted,Quantity(None,required.unit,status=UNKNOWN),None,warnings)
+        if package.store_weight_terms:
+            minimum, increment, maximum = package.store_weight_terms
+            floor, step = Decimal(str(minimum)), Decimal(str(increment))
+            needed = Decimal(str(round(purchase_amount, 9)))
+            steps = (max(Decimal(0), needed - floor) / step).to_integral_value(rounding=ROUND_CEILING)
+            purchase_amount = float(floor + steps * step)
+            if maximum is not None and purchase_amount > maximum:
+                warnings.append("required weight exceeds the store order limit")
+                return QuantityCoverage(required, package, None, None, used,
+                                        Quantity(None, package.package_unit, status=UNKNOWN), None, warnings)
         return QuantityCoverage(required, package, purchase_amount, 1.0, used, Quantity(0, required.unit, required.dimension, 0, required.base_unit), 0.0, warnings)
     if not package.eligible_for_optimization:
         warnings.append("package metadata excluded from optimization")
@@ -828,6 +847,13 @@ def calculate_cost(coverage: QuantityCoverage, price: PriceInfo) -> CostBreakdow
         if price.price_unit and required.base_quantity is not None:
             converted = convert_quantity(required, price.price_unit)
             if converted.quantity is not None:
+                if coverage.package.store_weight_terms:
+                    if coverage.packages_required is None:
+                        return CostBreakdown(None, None, None, None, None, price, warnings)
+                    checkout = currency_round(coverage.packages_required * price.unit_price)
+                    used_cost = currency_round(converted.quantity * price.unit_price)
+                    return CostBreakdown(checkout, used_cost, round(price.unit_price, 4), 0.0,
+                                         currency_round(checkout - used_cost), price, warnings)
                 checkout = currency_round(converted.quantity * price.unit_price)
                 return CostBreakdown(checkout, checkout, round(price.unit_price, 4), 0.0, 0.0, price, warnings)
         warnings.append("unknown conversions")
@@ -908,6 +934,18 @@ def coverage_for_ranked_product(required: Quantity, package: PackageInfo,
                  or ranked.ontology.get('prepared') not in (None,'raw')
                  or re.search(r'\b(?:baby|fingerling|petite|mini)\b', ranked.product_name,re.I))):
         coverage_key = None
+    if (required.dimension == "volume" and package.base_unit == "gram"
+            and ranked.ontology.get("family") == "rice" and ranked.ontology.get("subfamily") == "brown"
+            and re.search(r"\b(?:hot|cooked)\b", ingredient_key, re.I)
+            and not re.search(r"\b(?:un\s*cooked|dry|raw)\b", ingredient_key, re.I)
+            and re.fullmatch(r"Tasty Bite Brown Rice, Organic - 8\.8 Ounces", ranked.product_name, re.I)):
+        # Fully cooked pouch: https://www.tastybite.com/products/organic-brown-rice
+        # USDA SR Legacy 169704 gives 202 g per cup of cooked brown rice.
+        mass = canonical_quantity(required.base_quantity * 202 / VOLUME_TO_MILLILITER['cup'], 'gram')
+        result = calculate_coverage(mass, package, coverage_key)
+        result.required = required
+        result.warnings.append("recipe volume converted using standard ingredient weight")
+        return result
     return calculate_coverage(required, package, coverage_key)
 
 

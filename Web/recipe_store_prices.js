@@ -32,7 +32,7 @@
   function context(entry){
     entry.requirements=window.SNAPP_RECIPE_REQUIREMENTS(entry.recipe);
     const r=entry.requirements;
-    return JSON.stringify(stable({store:window.SNAPP_ACTIVE_STORE?.id,source:r.source_servings,target:r.target_servings,
+    return JSON.stringify(stable({account:window.SNAPP_ACTIVE_STORE?.accountId,store:window.SNAPP_ACTIVE_STORE?.id,source:r.source_servings,target:r.target_servings,
       ingredients:(r.extendedIngredients||r.ingredients||[]).map(ingredientKey),pantry:pantry()}));
   }
   function placeholder(entry,message){entry.presented=null;entry.refreshNote=null;entry.retryButton=null;entry.host.className='recipe-store-price is-checking';entry.host.replaceChildren(node('small',message));}

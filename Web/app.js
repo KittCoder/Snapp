@@ -655,6 +655,7 @@ function clearUserScopedTransientState() {
   pantryHandledShoppingIngredientIds.clear();
   scheduledMeals.splice(0, scheduledMeals.length);
   favoriteRecipes = [];
+  pantryItems = [];
   clearDishSession();
 }
 
@@ -1327,11 +1328,14 @@ async function loadSavedStores() {
     return;
   }
 
+  const userId = currentUser.id;
   const { data, error } = await supabaseClient
     .from("user_stores")
     .select("store_key,name,address,latitude,longitude,website,distance_miles,created_at")
-    .eq("user_id", currentUser.id)
+    .eq("user_id", userId)
     .order("created_at", { ascending: false });
+
+  if (currentUser?.id !== userId) return;
 
   if (error) {
     savedMyStores = [];
@@ -1430,11 +1434,14 @@ async function loadPantryItems() {
     return;
   }
 
+  const userId = currentUser.id;
   const { data, error } = await supabaseClient
     .from("user_pantry_items")
     .select("id,name,quantity,created_at")
-    .eq("user_id", currentUser.id)
+    .eq("user_id", userId)
     .order("created_at", { ascending: false });
+
+  if (currentUser?.id !== userId) return;
 
   if (error) {
     pantryItems = [];
@@ -1554,6 +1561,7 @@ async function renderAuthState(user) {
   }
   activeAuthUserId = nextUserId;
   currentUser = user;
+  window.SNAPP_ACTIVE_STORE?.setAccount(nextUserId);
   authStateLoading = Boolean(user);
   currentUserInfo = null;
   document.body.classList.toggle("signed-in", Boolean(user));
@@ -2366,7 +2374,7 @@ function renderShoppingList(priceRefresh = false) {
         details.append(document.createTextNode(packageText));
         const cost = document.createElement("small");
         cost.className = "shopping-package-cost";
-        cost.textContent = item.retailer === "key_food" && window.SNAPP_FORMAT_STORE_PURCHASE
+        cost.textContent = (item.retailer === "key_food" || item.purchase_weight) && window.SNAPP_FORMAT_STORE_PURCHASE
           ? window.SNAPP_FORMAT_STORE_PURCHASE(item)
           : item.checkout_cost == null ? "Package cost unverified" : `${item.packages_needed == null ? "" : item.packages_needed + (item.packages_needed === 1 ? " package × " : " packages × ")}${item.package_price == null ? "" : currencyFormatter.format(item.package_price)} · ${currencyFormatter.format(item.checkout_cost)} checkout`;
         details.append(cost);
@@ -2430,11 +2438,14 @@ async function loadScheduledMeals() {
     return;
   }
 
+  const userId = currentUser.id;
   const { data, error } = await supabaseClient
     .from("user_scheduled_meals")
     .select("id,scheduled_day,meal_data,created_at")
-    .eq("user_id", currentUser.id)
+    .eq("user_id", userId)
     .order("created_at", { ascending: true });
+
+  if (currentUser?.id !== userId) return;
 
   if (error) {
     loadScheduledMealsFromStorage();

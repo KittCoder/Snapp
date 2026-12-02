@@ -3526,3 +3526,5 @@ body.dark-theme #recipe-chat .recipe-chat-input-row,body.dark-theme #recipe-chat
 #my .retailer-logo[data-retailer="key_food"] img { width: 100%; }
 
 .recipe-store-price .recipe-store-purchase { display:block; margin-block:.15rem .45rem; }
+
+#my .store-inventory-notice { padding:.65rem .75rem; border-radius:.55rem; background:var(--color-panel-strong); border:1px solid var(--color-border); }

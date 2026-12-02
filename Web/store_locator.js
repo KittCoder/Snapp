@@ -26,10 +26,6 @@
     const navigation=document.querySelector('[data-target="recipe-chat"]');
     if(navigation){event.preventDefault();navigation.click();}
   });
-  const selectionKey='snapp:selected-stores:v1';
-  let selected;
-  try{selected=new Set(JSON.parse(localStorage.getItem(selectionKey))||['morton-williams']);}catch(_){selected=new Set(['morton-williams']);}
-  window.SNAPP_SELECTED_STORES=selected;
   const el=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n;};
   const brandName=store=>store.retailer==='food_bazaar'?'Food Bazaar':store.retailer==='ctown'?'C-Town':store.store_name||'Store';
   function brand(store){
@@ -113,7 +109,13 @@
     const s=stores.find(s=>s.id===window.SNAPP_ACTIVE_STORE?.id);
     if(s){
       const row=el('li');row.className='active-store-summary';
-      row.append(brand(s),el('strong',brandName(s)),el('p',s.address||'Available store catalog'),el('small',s.retailer==='key_food'?'✓ Selected for recipe estimates':'✓ Selected for recipe pricing'));list.append(row);
+      row.append(brand(s),el('strong',brandName(s)),el('p',s.address||'Available store catalog'),el('small',s.retailer==='key_food'?'✓ Selected for recipe estimates':'✓ Selected for recipe pricing'));
+      if(['ctown','key_food'].includes(s.retailer)){
+        const notice=el('p',`Many ${brandName(s)} locations have limited inventories. Some recipe ingredients may be unavailable at this store.`);
+        notice.className='store-inventory-notice';notice.setAttribute('role','status');
+        row.append(notice);
+      }
+      list.append(row);
     }else{const row=el('li','Select a location to see prices for your next meal.');row.className='store-selection-empty';list.append(row);}
   }
   document.addEventListener('snapp:active-store',render);

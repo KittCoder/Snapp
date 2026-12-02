@@ -6,7 +6,7 @@ from contextvars import copy_context
 from catalog_timing import store_timing, timing
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
-from basket_quantity import ingredient_aggregation_signature,recipe_ingredients,OPTIMIZER_VERSION
+from basket_quantity import canonical_quantity,ingredient_aggregation_signature,recipe_ingredients,OPTIMIZER_VERSION
 from product_compatibility import MATCHER_VERSION
 from product_ontology import ONTOLOGY_VERSION
 import deal_optimizer
@@ -22,7 +22,10 @@ def pantry_transfer_payload(lines, required, selected=None, reliable=False):
     from ingredient_normalization import extract_quantity_and_unit
     name=extract_quantity_and_unit(lines[0])[-1]
     amount,unit=required.base_quantity,required.base_unit
-    if reliable and selected and not (selected.package.sold_by_weight or selected.package.variable_weight):
+    if reliable and selected and selected.package.store_weight_terms:
+        purchased = canonical_quantity(selected.coverage.packages_required, selected.package.package_unit)
+        amount, unit = purchased.base_quantity, purchased.base_unit
+    elif reliable and selected and not (selected.package.sold_by_weight or selected.package.variable_weight):
         package=selected.package
         if package.item_count and package.item_unit and selected.packages_needed:
             amount=package.item_count*selected.packages_needed
@@ -232,6 +235,9 @@ class BasketComparison:
                                        catalog_price_basis=source['catalog_price_basis'])
                             if reliable and selected.package.sold_by_weight:
                                 row['purchase_weight'] = selected.coverage.used.to_dict()
+                    if reliable and selected.package.store_weight_terms:
+                        purchased = canonical_quantity(selected.coverage.packages_required, selected.package.package_unit)
+                        row.update(purchase_weight=purchased.to_dict(), catalog_price=selected.cost.pricing.source)
                     selections.append(row)
                 if cost is not None:known.append(cost)
                 else:
