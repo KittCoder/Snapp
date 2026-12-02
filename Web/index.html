@@ -812,6 +812,25 @@
             <a class="store-recipe-link" href="?panel=recipe-chat">Find something to cook <span aria-hidden="true">→</span></a>
           </div>
         </div>
+        <details id="key-food-catalog" class="key-food-catalog">
+          <summary>Browse Key Food</summary>
+          <p>Browse recorded products, deals, and weekly ads by NYC location. Product coverage is partial and stock is unknown. Key Food listings are for browsing and aren’t used in recipe or checkout estimates.</p>
+          <div class="key-food-controls">
+            <label>Borough <select id="key-food-borough"><option value="">All boroughs</option></select></label>
+            <label>Key Food location <select id="key-food-store"><option value="">Choose a location</option></select></label>
+          </div>
+          <p id="key-food-status" role="status" aria-live="polite"></p>
+          <div id="key-food-content" hidden>
+            <div class="key-food-controls" role="group" aria-label="Catalog view">
+              <button type="button" data-key-food-view="products" aria-pressed="true">Products</button>
+              <button type="button" data-key-food-view="offers" aria-pressed="false">Deals &amp; coupons</button>
+              <button type="button" data-key-food-view="flyers" aria-pressed="false">Weekly ads</button>
+            </div>
+            <label id="key-food-search-label">Search this catalog <input id="key-food-search" type="search" placeholder="Try rice or chicken"></label>
+            <div id="key-food-results"></div>
+            <a id="key-food-source" rel="noopener noreferrer" target="_blank">View this store on Key Food</a>
+          </div>
+        </details>
         <p id="my-store-source" class="store-source" hidden>
           <span data-i18n="copy.store.data.and.map.tiles">Store data and map tiles ©</span>
           <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a><span data-i18n="copy.label.3a52ce">.</span>
@@ -996,5 +1015,6 @@
     <script src="store_locator.js"></script>
     <script src="store_comparison.js"></script>
     <script src="recipe_store_prices.js"></script>
+    <script src="key_food_catalog.js"></script>
   </body>
 </html>
