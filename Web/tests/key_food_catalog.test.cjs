@@ -9,6 +9,7 @@ test("Key Food is lazy-loaded and displays products from the selected store", as
   function node() {
     return {
       value: "", children: [], handlers: {},
+      showModal() { this.open = true; },
       addEventListener(name, handler) { this.handlers[name] = handler; },
       replaceChildren(...children) { this.children = children; this.value = ""; },
       append(...children) { this.children.push(...children); },
@@ -24,17 +25,13 @@ test("Key Food is lazy-loaded and displays products from the selected store", as
       return nodes.get(id);
     },
   };
-  const panel = document.getElementById("key-food-catalog");
   const files = {
-    "stores.json": [
-      ["1766", "First address", "Bronx", "1766.json?v=0123456789ab"],
-      ["1424", "Second address", "Bronx", "1424.json?v=0123456789ab"],
-    ],
     "1766.json?v=0123456789ab": {id: "1766", products: [["0123", "Rice", 3.99]]},
     "1424.json?v=0123456789ab": {id: "1424", products: [["0123", "Rice", 5.99]]},
   };
+  const window = {};
   vm.runInNewContext(fs.readFileSync("Web/key_food_catalog.js", "utf8"), {
-    document, Intl, AbortController,
+    document, window, Intl, AbortController,
     Option: function (text, value) { this.text = text; this.value = value; },
     fetch: async path => {
       calls.push(path);
@@ -42,14 +39,9 @@ test("Key Food is lazy-loaded and displays products from the selected store", as
     },
   });
   assert.deepEqual(calls, []);
-  panel.open = true;
-  await panel.handlers.toggle();
-  assert.deepEqual(calls, ["key_food/stores.json"]);
-  const select = nodes.get("key-food-store");
   const results = nodes.get("key-food-results");
   for (const [id, price] of [["1766", "$3.99"], ["1424", "$5.99"]]) {
-    select.value = id;
-    await select.handlers.change();
+    await window.SNAPP_OPEN_KEY_FOOD({id: "key_food:" + id, address: "Test address", catalog_file: id + ".json?v=0123456789ab"});
     assert.equal(results.children[1].children[0].children[1].textContent, price);
   }
 });

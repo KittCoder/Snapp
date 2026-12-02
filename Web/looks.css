@@ -3508,7 +3508,6 @@ body.dark-theme #recipe-chat .recipe-chat-input-row,body.dark-theme #recipe-chat
   border: 1px solid currentColor;
   border-radius: 1rem;
 }
-.key-food-catalog summary { cursor: pointer; font-weight: 700; }
 .key-food-controls { display: flex; flex-wrap: wrap; gap: .75rem; margin-block: .75rem; }
 .key-food-controls label { display: grid; gap: .25rem; min-width: 0; max-width: 100%; }
 .key-food-controls select { width: 100%; max-width: 100%; }
@@ -3517,3 +3516,6 @@ body.dark-theme #recipe-chat .recipe-chat-input-row,body.dark-theme #recipe-chat
 #key-food-results li { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .25rem 1rem; padding: .5rem 0; }
 #key-food-results figure { display: inline-grid; margin: 0 1rem 1rem 0; gap: .4rem; vertical-align: top; }
 #key-food-results img { display: block; width: min(100%, 16rem); height: auto; }
+
+#my-store-more, #my-store-map-toggle { margin-block: .75rem; }
+#my .retailer-logo[data-retailer="key_food"] img { width: 100%; }

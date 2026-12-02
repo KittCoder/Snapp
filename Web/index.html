@@ -801,9 +801,13 @@
           <svg viewBox="0 0 80 80" fill="none" aria-hidden="true"><rect x="14" y="32" width="52" height="34" rx="5"/><path d="M10 32l8-18h44l8 18M10 32h60M30 32V14M50 32V14M27 66V45h15v21M51 44h7v9"/></svg>
           <div><h3><span data-i18n="copy.your.neighborhood.on.the.menu">Your neighborhood, on the menu.</span></h3><p><span data-i18n="copy.enter.your.zip.code.above.to.see.nearby.grocery">Enter your ZIP code above to see nearby grocery stores and save your favorites.</span></p></div>
         </div>
+        <button id="my-store-map-toggle" type="button" hidden aria-expanded="false" aria-controls="my-store-map">Show map</button>
         <div id="my-store-map" class="store-map" aria-label="Nearby grocery store map" hidden data-i18n-aria-label-key="copy.nearby.grocery.store.map"></div>
         <div class="my-store-layout">
-          <ul id="my-store-results" class="store-results selectable-store-results"></ul>
+          <div>
+            <ul id="my-store-results" class="store-results selectable-store-results"></ul>
+            <button id="my-store-more" type="button" hidden>Show more stores</button>
+          </div>
           <div class="selected-store-panel">
             <p class="store-panel-eyebrow">YOUR SHOPPING STORE</p>
             <h3>Plan your next shop</h3>
@@ -812,25 +816,6 @@
             <a class="store-recipe-link" href="?panel=recipe-chat">Find something to cook <span aria-hidden="true">→</span></a>
           </div>
         </div>
-        <details id="key-food-catalog" class="key-food-catalog">
-          <summary>Browse Key Food</summary>
-          <p>Browse recorded products, deals, and weekly ads by NYC location. Product coverage is partial and stock is unknown. Key Food listings are for browsing and aren’t used in recipe or checkout estimates.</p>
-          <div class="key-food-controls">
-            <label>Borough <select id="key-food-borough"><option value="">All boroughs</option></select></label>
-            <label>Key Food location <select id="key-food-store"><option value="">Choose a location</option></select></label>
-          </div>
-          <p id="key-food-status" role="status" aria-live="polite"></p>
-          <div id="key-food-content" hidden>
-            <div class="key-food-controls" role="group" aria-label="Catalog view">
-              <button type="button" data-key-food-view="products" aria-pressed="true">Products</button>
-              <button type="button" data-key-food-view="offers" aria-pressed="false">Deals &amp; coupons</button>
-              <button type="button" data-key-food-view="flyers" aria-pressed="false">Weekly ads</button>
-            </div>
-            <label id="key-food-search-label">Search this catalog <input id="key-food-search" type="search" placeholder="Try rice or chicken"></label>
-            <div id="key-food-results"></div>
-            <a id="key-food-source" rel="noopener noreferrer" target="_blank">View this store on Key Food</a>
-          </div>
-        </details>
         <p id="my-store-source" class="store-source" hidden>
           <span data-i18n="copy.store.data.and.map.tiles">Store data and map tiles ©</span>
           <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a><span data-i18n="copy.label.3a52ce">.</span>
@@ -992,6 +977,25 @@
       </section>
     </main>
 
+    <dialog id="key-food-catalog" class="dish-modal key-food-catalog" aria-labelledby="key-food-heading">
+      <div class="dish-modal-header">
+        <h3 id="key-food-heading">Key Food catalog</h3>
+        <form method="dialog"><button type="submit" aria-label="Close Key Food catalog">&times;</button></form>
+      </div>
+      <p>Recorded listings and offers for this store. Coverage is partial and stock is unknown.</p>
+          <p id="key-food-status" role="status" aria-live="polite"></p>
+          <div id="key-food-content" hidden>
+            <div class="key-food-controls" role="group" aria-label="Catalog view">
+              <button type="button" data-key-food-view="products" aria-pressed="true">Products</button>
+              <button type="button" data-key-food-view="offers" aria-pressed="false">Deals &amp; coupons</button>
+              <button type="button" data-key-food-view="flyers" aria-pressed="false">Weekly ads</button>
+            </div>
+            <label id="key-food-search-label">Search this catalog <input id="key-food-search" type="search" placeholder="Try rice or chicken"></label>
+            <div id="key-food-results"></div>
+            <a id="key-food-source" rel="noopener noreferrer" target="_blank">View this store on Key Food</a>
+          </div>
+    </dialog>
+
     <dialog id="dish-modal" class="dish-modal">
       <div class="dish-modal-header">
         <h3 id="dish-modal-title"></h3>
@@ -1012,6 +1016,7 @@
     <script src="quantity_display.js"></script>
     <script src="active_store.js"></script>
     <script src="store_warm.js"></script>
+    <script src="key_food/locations.js"></script>
     <script src="store_locator.js"></script>
     <script src="store_comparison.js"></script>
     <script src="recipe_store_prices.js"></script>

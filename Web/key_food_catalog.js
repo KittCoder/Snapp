@@ -3,8 +3,6 @@
   const panel = document.getElementById("key-food-catalog");
   if (!panel) return;
 
-  const borough = document.getElementById("key-food-borough");
-  const store = document.getElementById("key-food-store");
   const status = document.getElementById("key-food-status");
   const content = document.getElementById("key-food-content");
   const results = document.getElementById("key-food-results");
@@ -14,8 +12,6 @@
   const views = [...panel.querySelectorAll("[data-key-food-view]")];
   const currency = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD"});
   const pageSize = 30;
-  let directory = null;
-  let loadingDirectory = false;
   let activeRequest;
   let catalog = null;
   let view = "products";
@@ -33,52 +29,15 @@
     return response.json();
   }
 
-  function updateLocations() {
-    const selected = store.value;
-    store.replaceChildren(new Option("Choose a location", ""));
-    for (const [id, address, name] of directory || []) {
-      if (!borough.value || borough.value === name) {
-        store.add(new Option(address, id));
-      }
-    }
-    if ([...store.options].some(option => option.value === selected)) {
-      store.value = selected;
-    } else if (activeRequest || catalog) {
-      selectStore();
-    }
-  }
-
-  panel.addEventListener("toggle", async () => {
-    if (!panel.open || directory || loadingDirectory) return;
-    loadingDirectory = true;
-    status.textContent = "Loading Key Food locations…";
-    try {
-      directory = await loadJSON("stores.json");
-      for (const name of new Set(directory.map(row => row[2]))) {
-        borough.add(new Option(name, name));
-      }
-      updateLocations();
-      status.textContent = `${directory.length} NYC locations`;
-    } catch {
-      status.textContent = "Key Food locations could not be loaded. Reopen this section to retry.";
-    } finally {
-      loadingDirectory = false;
-    }
-  });
-
-  async function selectStore() {
+  async function openStore(entry) {
+    const {id: storeId, address, catalog_file: filename} = entry;
+    const id = /^key_food:([0-9]{1,12})$/.exec(storeId)?.[1];
+    if (!id || !filename.startsWith(id + ".json?v=") || !/^[0-9]+\.json\?v=[a-f0-9]{12}$/.test(filename)) return;
     activeRequest?.abort();
-    activeRequest = null;
     catalog = null;
     results.replaceChildren();
     content.hidden = true;
-    const entry = (directory || []).find(row => row[0] === store.value);
-    if (!entry) {
-      status.textContent = "Choose a Key Food location.";
-      return;
-    }
-    const [id, address, , filename] = entry;
-    if (!/^[0-9]{1,12}$/.test(id) || !new RegExp(`^${id}\\.json\\?v=[a-f0-9]{12}$`).test(filename)) return;
+    if (!panel.open) panel.showModal();
 
     const controller = new AbortController();
     activeRequest = controller;
@@ -101,7 +60,7 @@
         status.textContent = "This store’s catalog could not be loaded.";
         const retry = element("button", "Retry");
         retry.type = "button";
-        retry.addEventListener("click", selectStore);
+        retry.addEventListener("click", () => openStore(entry));
         status.append(" ", retry);
       }
     } finally {
@@ -170,8 +129,11 @@
     }
   }
 
-  borough.addEventListener("change", updateLocations);
-  store.addEventListener("change", selectStore);
+  window.SNAPP_OPEN_KEY_FOOD = openStore;
+  panel.addEventListener("close", () => {
+    activeRequest?.abort();
+    activeRequest = null;
+  });
   search.addEventListener("input", () => { limit = pageSize; render(); });
   for (const button of views) {
     button.addEventListener("click", () => {

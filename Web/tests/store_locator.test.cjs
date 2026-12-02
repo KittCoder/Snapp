@@ -43,24 +43,35 @@ class Element {
  append(...nodes){this.children.push(...nodes);} replaceChildren(...nodes){this.children=nodes;}
  setAttribute(){} addEventListener(event,fn){this.listeners[event]=fn;}
 }
-test('Stores UI renders every catalog, immediate ZIP changes and canonical selection persist without network',async()=>{
+test('ZIP ranks stores, pages results and opens Key Food without changing pricing selection',async()=>{
  const s=setup(null,async()=>stores);const ids=['my-store-form','my-zip-code','my-store-results','my-store-status','my-store-start','my-store-map','my-store-source','selected-store-list'];
  const nodes=Object.fromEntries(ids.map(id=>[id,new Element('div')])),events={};
  s.context.document={getElementById:id=>nodes[id],createElement:tag=>new Element(tag),addEventListener:(name,fn)=>events[name]=fn,dispatchEvent:event=>events[event.type]?.(event)};
  s.context.Event=class{constructor(type){this.type=type;}};
  s.context.window.SNAPP_ACTIVE_STORE={id:null,select(id){this.id=id;s.values.set('snapp:active-store:v1',id);events['snapp:active-store']();}};
- vm.runInContext(read('store_locator.js'),s.context);await s.api.load();
- const list=nodes['my-store-results'];assert.equal(list.children.length,stores.length);
- assert.equal(list.children.filter(n=>n.children[0].children[1].children[0].textContent==='C-Town').length,12);
- assert.equal(list.children.filter(n=>n.children[0].children[1].children[0].textContent==='Morton Williams').length,1);
- assert.equal(list.children.filter(n=>n.children[0].children[1].children[0].textContent==='Food Bazaar').length,22);
- const food=list.children.find(n=>n.children.at(-1).value==='food_bazaar:0');assert.equal(food.children[0].children[0].textContent,'FB');food.children.at(-1).listeners.click();assert.equal(s.context.window.SNAPP_ACTIVE_STORE.id,'food_bazaar:0');
- const input=nodes['my-zip-code'];input.value='11211';input.listeners.input();
- assert.match(nodes['my-store-status'].textContent,/Stores near 11211/);
- const first=list.children[0],check=first.children.at(-1);check.listeners.click();
- assert.equal(s.context.window.SNAPP_ACTIVE_STORE.id,check.value);assert.equal(s.values.get('snapp:active-store:v1'),check.value);
- input.value='10458';input.listeners.input();assert.match(nodes['my-store-status'].textContent,/10458/);
- assert.notEqual(list.children[0].children.at(-1).value,check.value);
- input.value='90210';input.listeners.input();assert.match(nodes['my-store-status'].textContent,/outside/);assert.equal(list.children.length,stores.length);
+ await s.api.load();
+ const keyFood={id:'key_food:1766',retailer:'key_food',store_name:'Key Food',address:'256 E. 167th St.',latitude:40.82933,longitude:-73.908134};
+ s.context.window.SNAPP_KEY_FOOD_LOCATIONS=[keyFood];
+ let opened;
+ s.context.window.SNAPP_OPEN_KEY_FOOD=store=>opened=store;
+ vm.runInContext(read('store_locator.js'),s.context);
+ const list=nodes['my-store-results'];
+ assert.equal(list.children.length,0);
+ const input=nodes['my-zip-code'];input.value='10456';input.listeners.input();
+ assert.match(nodes['my-store-status'].textContent,/Stores near 10456/);
+ assert.equal(list.children.length,24);
+ const action=list.children[0].children.at(-1);
+ assert.equal(action.value,keyFood.id);
+ assert.equal(list.children[0].children[0].children[0].children[0].src,'assets/stores/key-food.svg');
+ action.listeners.click();
+ assert.equal(opened.id,keyFood.id);
+ assert.equal(s.context.window.SNAPP_ACTIVE_STORE.id,null);
+ input.value='11211';input.listeners.input();
+ const first=list.children[0].children.at(-1);
+ first.listeners.click();
+ assert.equal(s.context.window.SNAPP_ACTIVE_STORE.id,first.value);
+ input.value='90210';input.listeners.input();
+ assert.match(nodes['my-store-status'].textContent,/outside/);
+ assert.equal(list.children.length,0);
  assert.deepEqual(s.requests,['/api/stores']);
 });
