@@ -69,7 +69,8 @@ def export(database, output):
             coordinates = location["locator_details"]["location"]
             directory.append({"id": f"key_food:{sid}", "store_name": "Key Food",
                               "retailer": "key_food", "address": location["address"], "borough": borough,
-                              "zip_code": location["zip_code"], "latitude": coordinates["latitude"],
+                              "zip_code": location["zip_code"], "product_count": len(products),
+                              "latitude": coordinates["latitude"],
                               "longitude": coordinates["longitude"], "catalog_file": f"{filename}?v={version}"})
     (output / "locations.js").write_text("window.SNAPP_KEY_FOOD_LOCATIONS = " + json.dumps(directory, ensure_ascii=True, separators=(",", ":")) + ";\n")
     print(f"Exported {len(directory)} store catalogs")

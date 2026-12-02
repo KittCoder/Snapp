@@ -18,7 +18,8 @@ def engine():
             if _engine is None:
                 with catalog_operation("store_registry_initialization"):
                     from supabase_store_catalog import configured_registry
-                    _engine=BasketComparison(configured_registry())
+                    from key_food_catalog import CatalogRegistryWithKeyFood
+                    _engine=BasketComparison(CatalogRegistryWithKeyFood(configured_registry()))
     return _engine
 
 def register_store_comparison(app,validated_json_payload,json_error,semantic_ready):

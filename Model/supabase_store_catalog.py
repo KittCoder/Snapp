@@ -33,7 +33,9 @@ HOUSEHOLD_PREVIOUS_FEATURE_VERSION = 'ingredient-product-matcher-v3.11:food-iden
 BUTTER_PREVIOUS_FEATURE_VERSION = 'ingredient-product-matcher-v3.11:food-identity-v3.18:catalog-v2:e7a5cbd9f5293a70dbfc593a01872a4e85ece5d64450be773f3a27172c415cad'
 ROASTED_POTATO_PREVIOUS_FEATURE_VERSION = 'ingredient-product-matcher-v3.11:food-identity-v3.19:catalog-v2:f9e077a375c493c9d6d41c01497d6f43cf35b30bf7b59c05e6f7a4b114697461'
 PRODUCE_PREVIOUS_FEATURE_VERSION = 'ingredient-product-matcher-v3.11:food-identity-v3.20:catalog-v2:9902bafff011af2b1f226a8785134aed89ea6484a406cd03dc1b758b5efbf42d'
-READABLE_FEATURE_VERSIONS = frozenset((PRODUCE_PREVIOUS_FEATURE_VERSION, ROASTED_POTATO_PREVIOUS_FEATURE_VERSION, BUTTER_PREVIOUS_FEATURE_VERSION, 'ingredient-product-matcher-v3.11:food-identity-v3.17:catalog-v2:3036d67d76bb340899ceae0042c65269b27ee9643dc70b252d31467ab46a4c6c', FEATURE_VERSION, PREVIOUS_FEATURE_VERSION, KITCHEN_PREVIOUS_FEATURE_VERSION, PACKAGE_PREVIOUS_FEATURE_VERSION, PORTION_PREVIOUS_FEATURE_VERSION, HOUSEHOLD_PREVIOUS_FEATURE_VERSION))
+# The listing-only opt-in does not change the previously imported priced features.
+LISTINGS_PREVIOUS_FEATURE_VERSION = "ingredient-product-matcher-v3.11:food-identity-v3.21:catalog-v2:481202ae7f195700cbe34d50982b4e7cb76146a88dd5c0c3387a7ff7b7daacf5"
+READABLE_FEATURE_VERSIONS = frozenset((LISTINGS_PREVIOUS_FEATURE_VERSION, PRODUCE_PREVIOUS_FEATURE_VERSION, ROASTED_POTATO_PREVIOUS_FEATURE_VERSION, BUTTER_PREVIOUS_FEATURE_VERSION, 'ingredient-product-matcher-v3.11:food-identity-v3.17:catalog-v2:3036d67d76bb340899ceae0042c65269b27ee9643dc70b252d31467ab46a4c6c', FEATURE_VERSION, PREVIOUS_FEATURE_VERSION, KITCHEN_PREVIOUS_FEATURE_VERSION, PACKAGE_PREVIOUS_FEATURE_VERSION, PORTION_PREVIOUS_FEATURE_VERSION, HOUSEHOLD_PREVIOUS_FEATURE_VERSION))
 POOL_LIMIT = 4500
 BASKET_POOL_LIMIT = 6000
 
@@ -256,7 +258,7 @@ class DatabaseStoreCatalog:
                         candidates = query_pool('semantic_head', [b.semantic_head for b in branches if b.semantic_head not in (None,'unknown')])
                     if not candidates:
                         candidates = query_pool('normalized_name', [profile.normalized_signature or query.normalized_text])
-                    if self.feature_version != FEATURE_VERSION and {'cracker', 'cookie', 'chips'}.intersection(families):
+                    if self.feature_version not in (FEATURE_VERSION, LISTINGS_PREVIOUS_FEATURE_VERSION) and {'cracker', 'cookie', 'chips'}.intersection(families):
                         # Legacy indexes still place short butter-flavor titles under dairy:butter.
                         legacy = query_pool('subfamily', ['butter'])
                         candidates = list({r['feature_json']['product_id']: r for r in candidates + legacy}.values())
@@ -279,7 +281,7 @@ class DatabaseStoreCatalog:
             key = (self.metadata.id, self.version_id, FEATURE_VERSION, self.override_hash, row_hash, self.metadata, self.feature_version)
             prepared = self.prepared_cache.get(key)
         if prepared is None:
-            prepared = RequestCatalog(self.metadata, ordered, rebuild_identities=self.feature_version!=FEATURE_VERSION)
+            prepared = RequestCatalog(self.metadata, ordered, rebuild_identities=self.feature_version not in (FEATURE_VERSION, LISTINGS_PREVIOUS_FEATURE_VERSION))
             self.prepared_cache.put(key, prepared, len(ordered))
         # BasketBuilder's recipe cache is unbounded. Retain only bounded product
         # profiles, lexical indexes and query vectors, not prior recipe payloads.

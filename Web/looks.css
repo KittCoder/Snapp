@@ -3449,7 +3449,7 @@ html[dir="rtl"] .recipe-chat-error { border-left: 0; border-right: 3px solid var
 .store-recipe-link { display:flex; justify-content:space-between; gap:.5rem; color:#17685d; font-size:.8rem; font-weight:700; text-decoration:none; padding:.9rem 0 0; border-top:1px solid #d5e3da; }
 @media(max-width:1000px) { #my .my-store-layout { grid-template-columns:minmax(0,1fr) 250px; } .stores-toolbar-note { display:none; } }
 @media(max-width:760px) { #my .my-store-layout { grid-template-columns:1fr; } #my .selected-store-panel { position:static; grid-row:1; } #my .stores-toolbar { padding:1rem; } #my .store-search-form { max-width:none; } #my .selected-store-panel h3 { font-size:1.2rem; } .store-panel-explainer { padding:.8rem 0; } }
-@media(max-width:480px) { #my #my-store-results { grid-template-columns:1fr; } #my .store-search-controls { flex-direction:column; } #my .store-search-controls button { width:100%; } .store-chain-filter { font-size:.75rem; padding:.5rem .7rem; } }
+@media(max-width:480px) { #my #my-store-results { grid-template-columns:1fr; } .store-chain-filter { font-size:.75rem; padding:.5rem .7rem; } }
 .retailer-badge.retailer-logo[data-retailer="ctown"] { background:#23352d; padding:8px; border-radius:8px; }
 .retailer-badge.retailer-logo[data-retailer="ctown"] img { max-width:89px; }
 body.dark-theme #my .stores-toolbar,body.dark-theme #my .selected-store-panel { background:var(--color-panel-strong); border-color:var(--color-border); }
@@ -3517,5 +3517,28 @@ body.dark-theme #recipe-chat .recipe-chat-input-row,body.dark-theme #recipe-chat
 #key-food-results figure { display: inline-grid; margin: 0 1rem 1rem 0; gap: .4rem; vertical-align: top; }
 #key-food-results img { display: block; width: min(100%, 16rem); height: auto; }
 
-#my-store-more, #my-store-map-toggle { margin-block: .75rem; }
+#my-store-more { margin-block: .75rem; }
+#my #my-store-map-toggle {
+  flex-shrink: 0;
+  margin: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  background: var(--color-panel-strong);
+  color: var(--color-text);
+  box-shadow: none;
+  white-space: nowrap;
+}
+#my #my-store-map-toggle:hover {
+  border-color: var(--color-primary);
+  transform: none;
+}
+@media (max-width: 760px) {
+  #my .store-search-controls { flex-flow: row wrap; }
+  #my .store-search-controls input { flex: 0 0 100%; }
+  #my .store-search-controls button { flex: 1 1 auto; width: auto; }
+}
+#my .catalog-store-card .key-food-browse {
+  background: transparent;
+  color: inherit;
+}
 #my .retailer-logo[data-retailer="key_food"] img { width: 100%; }

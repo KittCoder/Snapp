@@ -75,17 +75,21 @@
       const badge=brand(store);
       const details=el('div');details.append(el('h3',name),el('p',store.address||'Location unavailable'),el('p',[store.borough,store.zip_code].filter(Boolean).join(' · ')));identity.append(badge,details);
       const active=window.SNAPP_ACTIVE_STORE?.id===store.id;item.classList.toggle('selected',active);
-      const meta=el('div');meta.className='store-card-meta';meta.append(el('span',isKeyFood?'Catalog and weekly offers':store.product_count>0?'✓ Recipe pricing available':'Pricing unavailable'));
+      const meta=el('div');meta.className='store-card-meta';meta.append(el('span',isKeyFood?'Ingredient matching · partial catalog':store.product_count>0?'✓ Recipe pricing available':'Pricing unavailable'));
       if(supported)meta.append(el('span',store.distance_miles==null?'Distance unavailable':`${store.distance_miles.toFixed(1)} mi away`));
-      const button=el('button',isKeyFood?'View store catalog':active?'✓ Shopping here':'Select store');
+      const button=el('button',active?'✓ Shopping here':'Select store');
       button.type='button';button.value=store.id;
-      if(isKeyFood)button.addEventListener('click',()=>window.SNAPP_OPEN_KEY_FOOD?.(store));
-      else{
-        button.setAttribute('aria-pressed',String(active));
-        button.addEventListener('click',()=>window.SNAPP_ACTIVE_STORE.select(store.id));
-        button.disabled=store.product_count<=0;
+      button.setAttribute('aria-pressed',String(active));
+      button.addEventListener('click',()=>window.SNAPP_ACTIVE_STORE.select(store.id));
+      button.disabled=!registry.stores.some(s=>s.id===store.id && s.product_count>0);
+      item.append(identity,meta,button);
+      if(isKeyFood){
+        const browse=el('button','View catalog');
+        browse.type='button';browse.className='key-food-browse';
+        browse.addEventListener('click',()=>window.SNAPP_OPEN_KEY_FOOD?.(store));
+        item.append(browse);
       }
-      item.append(identity,meta,button);results.append(item);
+      results.append(item);
     }
     if(more)more.hidden=visible.length>=matches.length;
     const mapped=visible.filter(s=>s.distance_miles!==null);
@@ -116,7 +120,7 @@
     const s=stores.find(s=>s.id===window.SNAPP_ACTIVE_STORE?.id);
     if(s){
       const row=el('li');row.className='active-store-summary';
-      row.append(brand(s),el('strong',brandName(s)),el('p',s.address||'Available store catalog'),el('small','✓ Selected for recipe pricing'));list.append(row);
+      row.append(brand(s),el('strong',brandName(s)),el('p',s.address||'Available store catalog'),el('small',s.retailer==='key_food'?'✓ Selected for ingredient matching':'✓ Selected for recipe pricing'));list.append(row);
     }else{const row=el('li','Select a location to see prices for your next meal.');row.className='store-selection-empty';list.append(row);}
   }
   document.addEventListener('snapp:active-store',render);
@@ -125,5 +129,6 @@
   function lookup(){limit=pageSize;input.value=input.value.trim().replace(/\D/g,'').slice(0,5);try{localStorage.setItem('snapp:locator-zip',input.value);}catch(_){}render();}
   input.addEventListener('input',lookup);form.addEventListener('submit',e=>{e.preventDefault();lookup();});
   document.addEventListener('snapp:comparison-selection',render);
-  registry.subscribe((rows,error)=>{stores=[...rows,...keyFood];failure=error;render();});registry.load();
+  registry.subscribe((rows,error)=>{const apiIds=new Set(rows.map(s=>s.id));const localById=new Map(keyFood.map(s=>[s.id,s]));
+    stores=[...rows.map(s=>({...localById.get(s.id),...s})),...keyFood.filter(s=>!apiIds.has(s.id))];failure=error;render();});registry.load();
 })();

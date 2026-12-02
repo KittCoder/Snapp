@@ -13,9 +13,10 @@
     header.replaceChildren();
     const store=window.SNAPP_STORES.stores.find(s=>s.id===id);
     const name=store?.retailer==='food_bazaar'?'Food Bazaar':store?.retailer==='ctown'?'C-Town':store?.store_name||'Select a store';
-    const badge=node('span',store?.retailer==='food_bazaar'?'FB':store?.retailer==='ctown'?'C':'MW');badge.className='retailer-badge';
+    const badge=node('span',store?.retailer==='food_bazaar'?'FB':store?.retailer==='ctown'?'C':store?.retailer==='key_food'?'KF':'MW');badge.className='retailer-badge';
     const change=node('button','Change store');change.type='button';change.addEventListener('click',()=>showPanel('my'));
     header.append(badge,node('strong',`Shopping at ${name}${store?.address?' — '+store.address:''}`),change);
+    if(store?.retailer==='key_food'&&result)message='Matches from this Key Food location. Prices and stock are unverified.';
     if(message)header.append(node('p',message));
     if(result){
       const amount=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(result.complete?result.basket_total:result.checkout_total_known);
@@ -30,7 +31,9 @@
         PACKAGE_SIZE_UNAVAILABLE:'Package size is missing or uncertain',
         UNKNOWN_COST:'Price could not be verified',
       };
-      group('Unavailable / could not price',(result.unknown_cost_items||[]).map(item=>{
+      const listingOnly=result.catalog_scope==='partial_listings';
+      const unresolved=listingOnly?result.ingredients_unmatched:result.unknown_cost_items;
+      group(listingOnly?'Unmatched ingredients':'Unavailable / could not price',(unresolved||[]).map(item=>{
         const ingredients=item.ingredients.join(', ');
         const reason=reasons[item.detail||item.reason];
         return reason ? `${ingredients} — ${reason}` : ingredients;
@@ -58,7 +61,7 @@
     if(currentKey!==requestKey)result=null;
     currentKey=requestKey;
     if(!storeId||!basket.length){result=null;status='idle';paint(storeId?'Add recipes to price your basket.':'Choose your shopping store to see prices.');return Promise.resolve();}
-    status='loading';paint('Updating prices for your store…');
+    status='loading';paint(storeId.startsWith('key_food:')?'Matching ingredients at your store…':'Updating prices for your store…');
     const promise=(async()=>{
       try{
         const data=await window.SNAPP_PRICE_REQUEST('/api/shopping/compare',{store_ids:[storeId],recipes:basket,

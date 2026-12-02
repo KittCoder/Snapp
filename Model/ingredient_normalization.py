@@ -853,11 +853,11 @@ def parse_price_value(value: Any) -> float | None:
     return None
 
 
-def product_evidence_score(name: str, price: Any, unit: Any, source: str) -> tuple[int, list[str]]:
+def product_evidence_score(name: str, price: Any, unit: Any, source: str, *, listed_product: bool = False) -> tuple[int, list[str]]:
     normalized = normalize_text(name)
     reasons = []
     score = 0
-    if parse_price_value(price) is not None:
+    if listed_product or parse_price_value(price) is not None:
         score += 35
     else:
         reasons.append("no usable price")
@@ -878,6 +878,8 @@ def classify_product_record(
     product: Any,
     index: int | None = None,
     seen_fingerprints: set[tuple[str, str, str]] | None = None,
+    *,
+    listed_product: bool = False,
 ) -> dict[str, Any]:
     if not isinstance(product, dict):
         return {
@@ -898,7 +900,7 @@ def classify_product_record(
 
     if not normalized_name or len(normalized_name) < 3:
         exclusion_reasons.append("empty or nearly empty name")
-    if product.get("price") in (None, ""):
+    if not listed_product and product.get("price") in (None, ""):
         exclusion_reasons.append("missing price")
     if not source:
         exclusion_reasons.append("missing source")
@@ -923,7 +925,7 @@ def classify_product_record(
     if regex_search(r"\b(shopping cart|add to cart|learn more|browse aisle|view details)\b", normalized_name):
         exclusion_reasons.append("instructional or navigation text")
 
-    score, evidence_reasons = product_evidence_score(name, price, unit, source)
+    score, evidence_reasons = product_evidence_score(name, price, unit, source, listed_product=listed_product)
     exclusion_reasons.extend(evidence_reasons)
     if score < 35:
         exclusion_reasons.append("no usable price or product evidence")
@@ -1152,8 +1154,10 @@ def extract_product_features(
     product: dict[str, Any],
     index: int | None = None,
     seen_fingerprints: set[tuple[str, str, str]] | None = None,
+    *,
+    listed_product: bool = False,
 ) -> dict[str, Any]:
-    classification = classify_product_record(product, index, seen_fingerprints)
+    classification = classify_product_record(product, index, seen_fingerprints, listed_product=listed_product)
     source_name = clean_product_name(product.get("product_name") or product.get("name") or "")
     normalized_name = classification["normalized_name"]
     remaining, features = extract_modifiers(normalized_name, preserve_identity=True)

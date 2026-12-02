@@ -155,7 +155,16 @@ class ApiTests(unittest.TestCase):
             r=self.client.post('/api/shopping/compare',json={'store_ids':[sid],'recipes':[{'ingredients':['8 oz rice']}]});self.assertEqual(r.status_code,400)
     @requires_catalogs
     def test_registry_and_preflight(self):
-        r=self.client.get('/api/stores');self.assertEqual(r.status_code,200);self.assertEqual(len(r.json['stores']),len(StoreRegistry().stores));self.assertNotIn('catalog_path',r.json['stores'][0]);self.assertEqual(self.client.options('/api/shopping/compare').status_code,204)
+        response = self.client.get('/api/stores')
+        self.assertEqual(response.status_code, 200)
+        stores = {row["id"]: row for row in response.json["stores"]}
+        self.assertTrue(StoreRegistry().stores.keys() <= stores.keys())
+        key_food = [row for row in stores.values() if row["retailer"] == "key_food"]
+        self.assertTrue(key_food)
+        self.assertTrue(all(row["catalog_scope"] == "partial_listings" and row["address"]
+                            and row["product_count"] > 0 for row in key_food))
+        self.assertTrue(all("catalog_path" not in row for row in stores.values()))
+        self.assertEqual(self.client.options('/api/shopping/compare').status_code, 204)
     @requires_catalogs
     def test_valid_comparison_request_uses_only_selected_store(self):
         r=self.client.post('/api/shopping/compare',json={'store_ids':['ctown:PS41_311'],'recipes':[{'ingredients':['8 oz rice']} ]})

@@ -791,6 +791,7 @@
               placeholder="e.g. 10001"
               required data-i18n-placeholder-key="copy.e.g.10001" />
             <button type="submit"><span data-i18n="copy.find.nearby.stores">Find nearby stores</span></button>
+            <button id="my-store-map-toggle" type="button" hidden aria-expanded="false" aria-controls="my-store-map">Show map</button>
           </div>
         </form>
         <div class="stores-toolbar-note"><span class="stores-location-icon" aria-hidden="true">↗</span><div><strong>Your neighborhood, connected.</strong><p>Compare local options. Choose one store for your recipe prices and shopping list.</p></div></div>
@@ -801,7 +802,6 @@
           <svg viewBox="0 0 80 80" fill="none" aria-hidden="true"><rect x="14" y="32" width="52" height="34" rx="5"/><path d="M10 32l8-18h44l8 18M10 32h60M30 32V14M50 32V14M27 66V45h15v21M51 44h7v9"/></svg>
           <div><h3><span data-i18n="copy.your.neighborhood.on.the.menu">Your neighborhood, on the menu.</span></h3><p><span data-i18n="copy.enter.your.zip.code.above.to.see.nearby.grocery">Enter your ZIP code above to see nearby grocery stores and save your favorites.</span></p></div>
         </div>
-        <button id="my-store-map-toggle" type="button" hidden aria-expanded="false" aria-controls="my-store-map">Show map</button>
         <div id="my-store-map" class="store-map" aria-label="Nearby grocery store map" hidden data-i18n-aria-label-key="copy.nearby.grocery.store.map"></div>
         <div class="my-store-layout">
           <div>
