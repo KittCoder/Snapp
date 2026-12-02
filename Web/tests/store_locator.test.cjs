@@ -66,7 +66,7 @@ test('a bundled Key Food location is selectable even when the live registry omit
  assert.equal(list.children[0].children[0].children[0].children[0].src,'assets/stores/key-food.svg');
  action.listeners.click();
  assert.equal(s.context.window.SNAPP_ACTIVE_STORE.id,keyFood.id);
- assert.match(nodes['selected-store-list'].children[0].children.at(-1).textContent,/ingredient matching/);
+ assert.match(nodes['selected-store-list'].children[0].children.at(-1).textContent,/recipe estimates/);
  input.value='11211';input.listeners.input();
  const first=list.children[0].children.at(-1);
  first.listeners.click();

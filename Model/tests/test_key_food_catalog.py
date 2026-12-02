@@ -5,7 +5,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from key_food_catalog import CatalogRegistryWithKeyFood
+from key_food_catalog import CatalogRegistryWithKeyFood, listing_package, listing_price
 from store_comparison import BasketComparison
 
 
@@ -26,12 +26,12 @@ class KeyFoodCatalogTests(unittest.TestCase):
                 self.assertEqual(shopping["id"], store_id)
                 self.assertEqual(shopping["ingredients_matched"], 3)
                 self.assertEqual(shopping["ingredients_unmatched"][0]["ingredients"], ["1 cup fictional moonroot"])
-                self.assertEqual(shopping["checkout_total_known"], 0)
+                self.assertGreater(shopping["checkout_total_known"], 0)
                 self.assertFalse(shopping["complete"])
                 self.assertIsNone(shopping["basket_total"])
                 selected = shopping["product_selections"]
                 self.assertTrue(all(p["product_id"] in products and p["store_id"] == catalog.metadata.store_id
-                                    and p["checkout_cost"] is None for p in selected))
+                                    for p in selected))
                 egg, = [p for p in selected if p["ingredients"] == ["2 eggs"]]
                 self.assertNotIn("nog", egg["product_name"].lower())
                 selections[store_id] = [p["product_id"] for p in selected]
@@ -50,7 +50,41 @@ class KeyFoodCatalogTests(unittest.TestCase):
             self.assertEqual(basket["id"], "key_food:1766")
             self.assertIsNone(basket["basket_total"])
             self.assertEqual(basket["ingredients_matched"], 2)
+            self.assertGreater(basket["checkout_total_known"], 0)
             self.assertEqual(basket["product_selections"], estimate["product_selections"])
             self.assertEqual(client.post(url, json={
                 "store_ids": ["ctown:PS41_311"], "recipes": [recipe]
             }).status_code, 400)
+
+    def test_avenue_a_uses_raw_ingredients_and_its_own_prices_and_sizes(self):
+        engine = BasketComparison(CatalogRegistryWithKeyFood(object()))
+        ingredients = [
+            "1 onion finely chopped", "2 eggs", "3 cloves garlic peeled",
+            "3 pound turkey ground", "1 cup zucchini grated",
+            "1/4 cup seasoned bread crumbs", "1/4 cup parsley fresh chopped",
+        ]
+        basket, = engine.compare([{"ingredients": ingredients}], ["key_food:566"])["stores"]
+        products = {row["ingredients"][0]: row for row in basket["product_selections"]}
+        self.assertEqual(len(products), 7)
+        self.assertNotIn("fried", products[ingredients[0]]["product_name"].lower())
+        self.assertIn("peeled", products[ingredients[2]]["product_name"].lower())
+        self.assertNotIn("waffle", products[ingredients[4]]["product_name"].lower())
+        self.assertIn("zucchini", products[ingredients[4]]["product_name"].lower())
+        self.assertEqual(products[ingredients[3]]["packages_needed"], 3)
+        self.assertEqual(products[ingredients[3]]["package_size"], "16 ounce")
+        garlic = products[ingredients[2]]
+        self.assertEqual(garlic["catalog_price_basis"], "weight")
+        self.assertAlmostEqual(garlic["purchase_weight"]["base_quantity"], 9)
+        self.assertGreater(basket["checkout_total_known"], 0)
+        self.assertIsNone(basket["basket_total"])
+        self.assertAlmostEqual(products[ingredients[4]]["purchase_weight"]["base_quantity"], 135.5)
+        self.assertIsNone(products[ingredients[6]]["checkout_cost"])
+
+    def test_price_and_package_evidence_does_not_guess_at_promotions_or_units(self):
+        self.assertEqual(listing_price("99¢ /lb"), ("$0.99/lb", "weight"))
+        self.assertEqual(listing_price("4 for $2"), (None, None))
+        self.assertEqual(listing_price("$5.99"), ("$5.99", "package"))
+        self.assertEqual(listing_package("Eggs 0.50 Dz", None), "6 count")
+        self.assertEqual(listing_package("Milk 64 Fl", None), "64 fl oz")
+        self.assertEqual(listing_package("Milk 128 Fl", None), "1 gallon")
+        self.assertEqual(listing_package("Pickles 64 Fl", None), "")

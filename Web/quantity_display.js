@@ -23,4 +23,12 @@
   }
   const names=units[unit]||[unit||'',unit||''];return `${number(n)} ${names[n>0&&n<=1+1e-6?0:1]}`.trim();
  };
+ const currency=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
+ window.SNAPP_FORMAT_STORE_PURCHASE=item=>{
+  if(item.checkout_cost==null)return item.catalog_price?`Listed at ${item.catalog_price} · Checkout estimate unavailable`:'Checkout estimate unavailable';
+  const price=currency.format(item.checkout_cost);
+  if(item.purchase_weight)return `About ${window.SNAPP_FORMAT_QUANTITY(item.purchase_weight)} at ${item.catalog_price} · ${price} checkout`;
+  const count=item.packages_needed, perUnit=item.deal?.package_price;
+  return count!=null&&perUnit!=null?`${count} package${count===1?'':'s'} × ${currency.format(perUnit)} · ${price} checkout`:`${price} checkout`;
+ };
 })();

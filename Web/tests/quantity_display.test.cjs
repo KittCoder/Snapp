@@ -5,3 +5,9 @@ test('calculation units display as familiar kitchen measures without changing th
   const original={quantity:q,unit};assert.equal(format(original),expected);assert.equal(original.quantity,q);
  }
 });
+test('purchase text distinguishes packages, variable weight and unpriced listings',()=>{
+ const purchase=c.window.SNAPP_FORMAT_STORE_PURCHASE;
+ assert.equal(purchase({checkout_cost:7,packages_needed:2,deal:{package_price:3.5}}),'2 packages × $3.50 · $7.00 checkout');
+ assert.equal(purchase({checkout_cost:1,purchase_weight:{quantity:.25,unit:'pound'},catalog_price:'$4.00 /lb'}),'About 1/4 pound at $4.00 /lb · $1.00 checkout');
+ assert.equal(purchase({checkout_cost:null,catalog_price:'99¢'}),'Listed at 99¢ · Checkout estimate unavailable');
+});

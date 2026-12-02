@@ -32,7 +32,7 @@ from product_compatibility import (
 )
 
 _COUNT_EVIDENCE_PATH=Path(__file__).with_name('verified_package_counts.json')
-OPTIMIZER_VERSION = "basket-optimizer-v12-audited-household:"+hashlib.sha256(_COUNT_EVIDENCE_PATH.read_bytes()).hexdigest()[:12]
+OPTIMIZER_VERSION = "basket-optimizer-v13-audited-household:"+hashlib.sha256(_COUNT_EVIDENCE_PATH.read_bytes()).hexdigest()[:12]
 
 
 UNKNOWN = "UNKNOWN"
@@ -461,6 +461,9 @@ def household_portion_grams(ingredient_key,unit):
     text=normalize_text(ingredient_key)
     if identity.family=='cheese' and identity.subfamily=='provolone' and unit=='slice':return 28.0
     if identity.family=='produce' and identity.state in (None,'fresh'):
+        if (identity.subfamily=='garlic' and unit=='clove'
+                and not re.search(r'\b(?:roasted|cooked|dried|powdered)\b',text)):
+            return 3.0  # USDA SR Legacy 169230
         # USDA SR Legacy #170457: one cherry tomato weighs 17 g.
         if identity.subfamily=='tomato' and unit=='tomato':
             if identity.variety=='cherry':return 17.0
@@ -491,7 +494,11 @@ def density_for_ingredient(ingredient_key: str | None) -> float | None:
     cup=VOLUME_TO_MILLILITER['cup'];tsp=VOLUME_TO_MILLILITER['teaspoon']
     if identity.family=='flour' and identity.subfamily=='all_purpose':return 120/cup
     if identity.family=='cheese' and identity.subfamily=='parmesan' and re.search(r'\bgrated\b',normalized):return 100/cup
-    if identity.family=='breadcrumbs' and re.search(r'\bpanko\b',normalized):return 50/cup
+    if identity.family=='breadcrumbs':
+        if re.search(r'\bpanko\b',normalized):return 50/cup
+        if not re.search(r'\b(?:fresh|soft|moist)\b',normalized):
+            if identity.flavor=='seasoned':return 120/cup  # USDA SR Legacy 172806
+            if re.search(r'\b(?:dry|dried)\b',normalized):return 108/cup  # 174928
     # USDA SR Legacy household portions in usda_nutrition_catalog.json.gz:
     # prepared mustard #172234: 249 g/cup; sugar #168833: 220 g/packed cup;
     # granulated sugar #169655: 200 g/cup; cornstarch #169698: 128 g/cup.
@@ -514,6 +521,12 @@ def density_for_ingredient(ingredient_key: str | None) -> float | None:
     raw_produce = identity.family=='produce' and identity.state in (None,'fresh') and not re.search(
         r'\b(?:cooked|boiled|steamed|roasted|fried|pickled|baby carrots)\b',normalized)
     if raw_produce:
+        if identity.subfamily=='parsley' and identity.form=='chopped':return 60/cup  # 170416
+        # Midpoint of King Arthur's 121–150 g/cup for grated or shredded
+        # zucchini. Used only as an approximate recipe-to-purchase conversion.
+        if identity.subfamily=='zucchini' and identity.form in ('grated','shredded'):
+            if not re.search(r'\b(?:squeezed|drained|packed)\b',normalized):
+                return 135.5/cup
         if identity.subfamily=='potato' and identity.form=='diced':return 150/cup  # 170026
         if identity.subfamily=='carrot' and identity.form in ('grated','chopped'):
             return (110 if identity.form=='grated' else 128)/cup  # 170393

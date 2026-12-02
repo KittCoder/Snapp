@@ -33,13 +33,14 @@ def export(database, output):
                 raise ValueError("Store metadata mismatch")
             products = []
             observed_dates = []
-            for pid, name, price, observed_at in db.execute("""
-                SELECT source_product_id,name,price,observed_at FROM store_products
+            for pid, name, raw_price, raw_size, observed_at in db.execute("""
+                SELECT source_product_id,name,json_extract(payload,'$.raw_price_text'),
+                       json_extract(payload,'$.raw_size_text'),observed_at FROM store_products
                 WHERE store_id=? ORDER BY name COLLATE NOCASE,source_product_id
             """, (full_id,)):
                 if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", pid):
                     raise ValueError("Unexpected product ID")
-                products.append([pid, name, price])
+                products.append([pid, name, raw_price or None, raw_size or None])
                 observed_dates.append(datetime.fromisoformat(observed_at).astimezone(new_york).date().isoformat())
             offers = db.execute("SELECT payload FROM store_offers WHERE store_id=? AND source='deals'", (full_id,)).fetchone()
             sections = []

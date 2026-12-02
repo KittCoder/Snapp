@@ -55,18 +55,24 @@
     const store=currentStore(),name=storeName(store);
     entry.host.className='recipe-store-price';
     const listingOnly=result.catalog_scope==='partial_listings';
-    entry.host.replaceChildren(node('small',`${listingOnly?'Matching at':'Estimated at'} ${name}${store?.address?' — '+store.address:''}`));
+    entry.host.replaceChildren(node('small',`Estimated at ${name}${store?.address?' — '+store.address:''}`));
     entry.host.dataset.storeId=result.id;entry.host.dataset.inventoryVersion=result.inventory_version;
     const known=result.checkout_total_known;
     if(listingOnly){
       const count=result.ingredients_matched;
-      entry.host.append(node('strong',`${count} ingredient match${count===1?'':'es'}`));
-      entry.host.append(node('small','Prices and stock unverified'));
+      entry.host.append(node('strong',result.complete?`${money(result.basket_total)} total`:known>0?`${money(known)} known · partial estimate`:`${count} ingredient match${count===1?'':'es'}`));
+      const unpriced=result.unknown_cost_items?.length||0;
+      entry.host.append(node('small',`${unpriced?`${unpriced} unpriced · `:''}Catalog snapshot · Stock unverified`));
       const products=result.product_selections||[],unmatched=result.ingredients_unmatched||[];
       if(products.length||unmatched.length){
         const details=node('details'),list=node('ul');
         details.append(node('summary','View ingredient matches'));
-        for(const item of products)list.append(node('li',`${item.display_name} — ${item.product_name}`));
+        for(const item of products){
+          const line=node('li',`${item.ingredients.join(', ')} — ${item.product_name}`);
+          const purchase=window.SNAPP_FORMAT_STORE_PURCHASE?.(item);
+          if(purchase)line.append(node('small',purchase,'recipe-store-purchase'));
+          list.append(line);
+        }
         for(const item of unmatched)list.append(node('li',`${item.ingredients[0]} — No suitable product match`));
         details.append(list);entry.host.append(details);
       }
@@ -106,7 +112,7 @@
       refreshNote(entry,'Saved estimate · updating…');entry.state='refreshing';
       return Boolean(window.SNAPP_ACTIVE_STORE?.id&&!inflight.has(key));
     }
-    if(changed||!entry.state)placeholder(entry,window.SNAPP_ACTIVE_STORE?.id?`${storeName(store)} · ${store?.retailer==='key_food'?'matching ingredients':'checking price'}…`:'Choose a shopping store to see prices.');
+    if(changed||!entry.state)placeholder(entry,window.SNAPP_ACTIVE_STORE?.id?`${storeName(store)} · ${store?.retailer==='key_food'?'checking catalog prices':'checking price'}…`:'Choose a shopping store to see prices.');
     entry.state='checking';
     return Boolean(window.SNAPP_ACTIVE_STORE?.id&&!inflight.has(key));
   }

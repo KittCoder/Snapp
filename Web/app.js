@@ -2366,7 +2366,9 @@ function renderShoppingList(priceRefresh = false) {
         details.append(document.createTextNode(packageText));
         const cost = document.createElement("small");
         cost.className = "shopping-package-cost";
-        cost.textContent = item.checkout_cost == null ? "Package cost unverified" : `${item.packages_needed == null ? "" : item.packages_needed + (item.packages_needed === 1 ? " package × " : " packages × ")}${item.package_price == null ? "" : currencyFormatter.format(item.package_price)} · ${currencyFormatter.format(item.checkout_cost)} checkout`;
+        cost.textContent = item.retailer === "key_food" && window.SNAPP_FORMAT_STORE_PURCHASE
+          ? window.SNAPP_FORMAT_STORE_PURCHASE(item)
+          : item.checkout_cost == null ? "Package cost unverified" : `${item.packages_needed == null ? "" : item.packages_needed + (item.packages_needed === 1 ? " package × " : " packages × ")}${item.package_price == null ? "" : currencyFormatter.format(item.package_price)} · ${currencyFormatter.format(item.checkout_cost)} checkout`;
         details.append(cost);
       } else appendShoppingDeal(details, item);
 

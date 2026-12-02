@@ -58,8 +58,12 @@
         const quality={a:'shopping.excellentMatch',b:'shopping.strongMatch',c:'shopping.goodMatch'}[String(product.deal?.quality_tier||'').toLowerCase()];
         if(quality)li.append(node('span',tx(quality)));
         if(product.effective_cost!=null)li.append(node('p',tx('stores.effectiveCost',{amount:currency(product.effective_cost)})));
-        if(product.packages_needed!=null)li.append(node('p',tx('shopping.packagesNeeded',{count:product.packages_needed})));
-        li.append(node('p',product.checkout_cost==null?tx('stores.costUnknown'):currency(product.checkout_cost)));
+        if(store.retailer==='key_food'&&window.SNAPP_FORMAT_STORE_PURCHASE){
+          li.append(node('p',window.SNAPP_FORMAT_STORE_PURCHASE(product)));
+        }else{
+          if(product.packages_needed!=null)li.append(node('p',tx('shopping.packagesNeeded',{count:product.packages_needed})));
+          li.append(node('p',product.checkout_cost==null?tx('stores.costUnknown'):currency(product.checkout_cost)));
+        }
         if(product.deal?.best_deal)li.append(node('span',tx('shopping.bestDeal')));
         if(product.deal?.savings_vs_closest_match!=null)li.append(node('p',tx('shopping.saveAmount',{amount:currency(product.deal.savings_vs_closest_match)})));
         items.append(li);

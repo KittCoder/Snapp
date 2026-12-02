@@ -225,7 +225,13 @@ class BasketComparison:
                     row={'display_name':label,'product_id':purchase.product_id,'product_name':purchase.product_name,'ingredients':lines,'total_required':purchase.total_required.to_dict(),'package_size':f'{selected.package.package_quantity:g} {selected.package.package_unit}' if selected and selected.package.package_quantity and selected.package.package_unit else None,'packages_needed':deal.get('packages_needed'),'checkout_cost':cost,'effective_cost':deal.get('effective_cost') if reliable else None,'deal':deal,'snap_eligible':None,'warnings':purchase.warnings,**{k:v for k,v in catalog.metadata.public().items() if k in ('retailer','store_id','store_name','address','borough')}}
                     row['pantry_transfer']=pantry_transfer_payload(lines,purchase.total_required,selected,reliable)
                     source=catalog.source_row(purchase.product_id)
-                    if source:row.update(source_url=source['source_url'],availability=source.get('availability'))
+                    if source:
+                        row.update(source_url=source['source_url'],availability=source.get('availability'))
+                        if 'catalog_price' in source:
+                            row.update(catalog_price=source['catalog_price'],
+                                       catalog_price_basis=source['catalog_price_basis'])
+                            if reliable and selected.package.sold_by_weight:
+                                row['purchase_weight'] = selected.coverage.used.to_dict()
                     selections.append(row)
                 if cost is not None:known.append(cost)
                 else:
