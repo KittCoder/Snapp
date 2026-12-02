@@ -1,7 +1,9 @@
 import json
 from pathlib import Path
 import runpy
+import sys
 import unittest
+from unittest.mock import patch
 
 from key_food_catalog import CatalogRegistryWithKeyFood
 from store_comparison import BasketComparison
@@ -37,7 +39,7 @@ class KeyFoodCatalogTests(unittest.TestCase):
 
     def test_frontend_host_matches_only_key_food_using_the_selected_location(self):
         entry = Path(__file__).resolve().parents[2] / "api" / "key-food.py"
-        with runpy.run_path(str(entry))["app"].test_client() as client:
+        with patch.dict(sys.modules, {"model": None}), runpy.run_path(str(entry))["app"].test_client() as client:
             url = "/api/key-food"
             recipe = {"ingredients": ["2 eggs", "1 pound ground beef", "fictional moonroot"]}
             shopping = client.post(url, json={"store_ids": ["key_food:1766"], "recipes": [recipe]})

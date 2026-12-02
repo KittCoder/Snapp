@@ -3,12 +3,15 @@ import math
 import re
 from recipe_ingredient_adapter import canonical_recipe_ingredients, ingredient_with_quantity
 from store_catalogs import CatalogError
+from pantry_coverage import (
+    pantry_adjusted_ingredient_text,
+    pantry_quantity_buckets,
+    pantry_spice_keys,
+    should_buy_recipe_ingredient,
+)
 
 
 def prepare_recipes(recipes, pantry_items=None):
-    # Reuse SNAPP's configured non-depleting spices and quantity-aware pantry buckets.
-    from model import (pantry_quantity_buckets, pantry_spice_keys,
-                       pantry_adjusted_ingredient_text, should_buy_recipe_ingredient)
     if pantry_items is not None and (not isinstance(pantry_items, list) or len(pantry_items)>200 or any(not isinstance(p, dict) or not isinstance(p.get('name'), str) or len(str(p))>4000 for p in pantry_items)):
         raise CatalogError('Invalid pantry items')
     buckets = pantry_quantity_buckets(pantry_items or [])
