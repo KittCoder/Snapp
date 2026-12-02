@@ -30,7 +30,7 @@ def prepare_recipes(recipes, pantry_items=None):
         for item in canonical_recipe_ingredients(recipe):
             # Physical cooking supplies remain in the stored recipe, but are
             # not food ingredients and must not make its food price partial.
-            if re.fullmatch(r'(?:wooden |bamboo )?(?:toothpicks?|skewers?)|parchment paper|baking paper',item.ingredient_name.strip(),re.I):
+            if re.fullmatch(r'(?:wooden |bamboo )?(?:toothpicks?|skewers?)|(?:parchment|baking) paper(?: squares?(?:\s+\d.*)?)?',item.ingredient_name.strip(),re.I):
                 supplies.append(item.raw_text or item.matcher_text)
                 continue
             text = item.raw_text if item.source_schema == 'raw_text_line' and item.package_quantity is None else item.matcher_text
@@ -42,7 +42,7 @@ def prepare_recipes(recipes, pantry_items=None):
                 text = ingredient_with_quantity(text, amount, unit)
             ingredient = {'name': item.ingredient_name, 'display': text}
             # Tap water is not a purchase; explicitly bottled water still is.
-            water = bool(re.fullmatch(r'(?:tap |cold |warm |hot |boiling |fresh )*water', item.ingredient_name.lower()))
+            water = bool(re.fullmatch(r'(?:(?:liters?|litres?) )?(?:tap |cold |warm |hot |boiling |fresh |salted )*water(?: to thin (?:the )?[^,]+)?', item.ingredient_name.lower()))
             # Serving suggestions are not pantry coverage. Keep optional and
             # 'to taste' ingredients in matching even when quantity is unknown.
             purchase_identity = re.sub(r'\b(?:to taste|as desired)\b', '', item.ingredient_name, flags=re.I).strip(' ,')

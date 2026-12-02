@@ -15,7 +15,7 @@ DEAL_OPTIMIZER_VERSION=hashlib.sha256(Path(deal_optimizer.__file__).read_bytes()
 from deal_presentation import shopping_deal_fields
 from store_catalogs import StoreRegistry,CatalogError
 
-ADAPTER_VERSION='whole-store-comparison-v6-pantry-preparation'
+ADAPTER_VERSION='whole-store-comparison-v7-audited-requirements'
 def money(values):return float(sum((Decimal(str(v)).quantize(Decimal('.01')) for v in values),Decimal(0)))
 
 def pantry_transfer_payload(lines, required, selected=None, reliable=False):
