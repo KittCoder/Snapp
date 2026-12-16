@@ -1113,6 +1113,13 @@ body.dark-theme .snack-options button.active {
   font-weight: 600;
 }
 
+.auth-form small {
+  color: var(--color-muted);
+  font-size: 0.8rem;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
 .auth-card .auth-form input {
   min-height: 3rem;
   font-size: 1rem;

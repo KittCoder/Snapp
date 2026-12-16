@@ -66,43 +66,50 @@
 
             <form id="sign-up-form" class="auth-form" aria-labelledby="show-sign-up">
               <label>
-                <span data-i18n="copy.username">Username</span>
+                <span data-i18n="auth.usernameLabel">Username or email</span>
                 <input
                   type="text"
                   id="sign-up-username"
+                  aria-describedby="sign-up-username-hint"
+                  autocapitalize="none" spellcheck="false"
                   autocomplete="username"
-                  pattern="[A-Za-z0-9._\-]{3,24}"
                   required
                 />
+                <small id="sign-up-username-hint" data-i18n="auth.usernameRequirements">Use 3–254 characters. Letters, numbers, periods, underscores, hyphens, +, and @ are allowed.</small>
               </label>
               <label>
                 <span data-i18n="copy.password">Password</span>
                 <input
                   type="password"
-                  id="sign-up-password"
+                  id="sign-up-password" aria-describedby="sign-up-password-hint sign-up-submit-hint"
                   autocomplete="new-password"
-                  minlength="6"
                   required
                 />
+                <small id="sign-up-password-hint" data-i18n="auth.passwordRequirements">New passwords need at least 6 characters.</small>
               </label>
+              <small id="sign-up-submit-hint" data-i18n="auth.submitHelp">Use your existing password to sign in. If the username is available, SNAPP creates an account with the password you enter.</small>
               <button type="submit"><span data-i18n="copy.create.account">Create account</span></button>
             </form>
 
             <form id="sign-in-form" class="auth-form" hidden aria-labelledby="show-sign-in">
               <label>
-                <span data-i18n="copy.username">Username</span>
+                <span data-i18n="auth.usernameLabel">Username or email</span>
                 <input
                   type="text"
                   id="sign-in-username"
+                  aria-describedby="sign-in-username-hint"
+                  autocapitalize="none" spellcheck="false"
                   autocomplete="username"
-                  pattern="[A-Za-z0-9._\-]{3,24}"
                   required
                 />
+                <small id="sign-in-username-hint" data-i18n="auth.usernameRequirements">Use 3–254 characters. Letters, numbers, periods, underscores, hyphens, +, and @ are allowed.</small>
               </label>
               <label>
                 <span data-i18n="copy.password">Password</span>
-                <input type="password" id="sign-in-password" autocomplete="current-password" required />
+                <input type="password" id="sign-in-password" aria-describedby="sign-in-password-hint sign-in-submit-hint" autocomplete="current-password" required />
+                <small id="sign-in-password-hint" data-i18n="auth.passwordRequirements">New passwords need at least 6 characters.</small>
               </label>
+              <small id="sign-in-submit-hint" data-i18n="auth.submitHelp">Use your existing password to sign in. If the username is available, SNAPP creates an account with the password you enter.</small>
               <button type="submit"><span data-i18n="copy.sign.in">Sign in</span></button>
             </form>
 

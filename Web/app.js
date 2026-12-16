@@ -128,8 +128,7 @@ let currentUser = null;
 let currentUserInfo = null;
 let settingsSaveTimer = null;
 let onboardingStepIndex = 0;
-let onboardingForNewAccount = false;
-let pendingNewAccountUsername = "";
+let authSubmitting = false;
 let authLandingPending = false;
 let selectedDietaryPreferences = [];
 let myStoreMap = null;
@@ -669,15 +668,18 @@ function normalizeUsername(username) {
 }
 
 function getUsernameError(username) {
-  if (!/^[a-z0-9._-]{3,24}$/.test(username)) {
-    return "Use 3-24 letters, numbers, dots, underscores, or hyphens.";
-  }
-
-  return "";
+  return /^[a-z0-9._+@-]{3,254}$/.test(username) ? "" : t("auth.usernameRequirements", {});
 }
 
-function usernameToEmail(username) {
-  return `${username}@${USERNAME_EMAIL_DOMAIN}`;
+async function usernameToEmail(username) {
+  // Keep existing sign-in addresses. A separate namespace prevents new
+  // usernames from colliding with legacy ones or claiming a real mailbox.
+  if (/^[a-z0-9._-]{3,24}$/.test(username)) {
+    return `${username}@${USERNAME_EMAIL_DOMAIN}`;
+  }
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(username));
+  const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  return `u-${hash.slice(0, 62)}@${USERNAME_EMAIL_DOMAIN}`;
 }
 
 function getDisplayUsername(user) {
@@ -1181,7 +1183,6 @@ async function saveOnboardingToUser() {
 
   currentUserInfo = data;
   rememberOnboardingCompleted(currentUser);
-  onboardingForNewAccount = false;
   syncSettingsFromUserInfo(currentUser, currentUserInfo);
   setOnboardingStatus(t("copy.setup.saved", {}), "success");
   renderHomeForAuthState();
@@ -1609,9 +1610,7 @@ async function renderAuthState(user) {
   }
 
   if (wasSignedIn) {
-    onboardingForNewAccount = false;
     authLandingPending = false;
-    pendingNewAccountUsername = "";
     showAuthMode("sign-up");
     setAuthStatus(t("copy.signed.out.05d2a7", {}), "success");
   }
@@ -3908,87 +3907,87 @@ onboardingForm.addEventListener("submit", async (event) => {
   }
 });
 
-signInForm.addEventListener("submit", async (event) => {
+async function submitAccountCredentials(event, usernameInput, passwordInput) {
   event.preventDefault();
-  if (!supabaseClient) return;
+  if (!supabaseClient || authSubmitting) return;
 
-  const submitButton = signInForm.querySelector('button[type="submit"]');
-  submitButton.disabled = true;
-  setAuthStatus(t("copy.signing.in", {}));
-  const username = normalizeUsername(signInUsernameInput.value);
+  const username = normalizeUsername(usernameInput.value);
   const usernameError = getUsernameError(username);
-
   if (usernameError) {
     setAuthStatus(usernameError, "error");
-    submitButton.disabled = false;
+    usernameInput.focus();
     return;
   }
 
-  onboardingForNewAccount = pendingNewAccountUsername === username;
+  const password = passwordInput.value;
+  const buttons = [signInForm, signUpForm].map(form => form.querySelector('button[type="submit"]'));
+  authSubmitting = true;
+  buttons.forEach(button => { button.disabled = true; });
   authLandingPending = true;
-  const { error } = await supabaseClient.auth.signInWithPassword({
-    email: usernameToEmail(username),
-    password: signInPasswordInput.value,
-  });
+  let signedIn = false;
 
-  if (error) {
-    authLandingPending = false;
-    onboardingForNewAccount = false;
-    setAuthStatus(t("security.signInFailed", {}), "error");
-  } else {
-    pendingNewAccountUsername = "";
-    signInForm.reset();
-    setAuthStatus(t("copy.signed.in.aeca5e", {}), "success");
+  try {
+    setAuthStatus(t("auth.checkingCredentials", {}));
+    const email = await usernameToEmail(username);
+    const credentials = { email, password };
+    const login = await supabaseClient.auth.signInWithPassword(credentials);
+
+    if (login.data?.session) {
+      signedIn = true;
+      event.target.reset();
+      setAuthStatus(t("copy.signed.in.aeca5e", {}), "success");
+      return;
+    }
+    if (login.error?.code !== "invalid_credentials") {
+      setAuthStatus(t("security.signInFailed", {}), "error");
+      return;
+    }
+    if (Array.from(password).length < 6) {
+      setAuthStatus(t("auth.passwordRequirements", {}), "error");
+      passwordInput.focus();
+      return;
+    }
+
+    setAuthStatus(t("copy.creating.account", {}));
+    const { data, error } = await supabaseClient.auth.signUp({
+      ...credentials,
+      options: { data: { username } },
+    });
+
+    const duplicate = ["user_already_exists", "email_exists"].includes(error?.code) ||
+      (!error && !data?.session && data?.user?.identities?.length === 0);
+    if (duplicate) {
+      // Another tab may have finished creating the account since sign-in.
+      const retry = await supabaseClient.auth.signInWithPassword(credentials);
+      if (retry.data?.session) {
+        signedIn = true;
+        event.target.reset();
+        setAuthStatus(t("copy.signed.in.aeca5e", {}), "success");
+      } else {
+        setAuthStatus(t("security.signInFailed", {}), "error");
+      }
+    } else if (error?.code === "weak_password") {
+      setAuthStatus(error.message, "error");
+      passwordInput.focus();
+    } else if (error || !data?.user) {
+      setAuthStatus(t("security.signUpFailed", {}), "error");
+    } else {
+      signedIn = Boolean(data.session);
+      event.target.reset();
+      if (!signedIn) showAuthMode("sign-in");
+      setAuthStatus(t(signedIn ? "copy.account.created.you.are.signed.in" : "auth.accountPending", {}), signedIn ? "success" : "neutral");
+    }
+  } catch {
+    setAuthStatus(t("auth.tryAgain", {}), "error");
+  } finally {
+    if (!signedIn) authLandingPending = false;
+    authSubmitting = false;
+    buttons.forEach(button => { button.disabled = false; });
   }
+}
 
-  submitButton.disabled = false;
-});
-
-signUpForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (!supabaseClient) return;
-
-  const submitButton = signUpForm.querySelector('button[type="submit"]');
-  submitButton.disabled = true;
-  setAuthStatus(t("copy.creating.account", {}));
-  const username = normalizeUsername(signUpUsernameInput.value);
-  const usernameError = getUsernameError(username);
-
-  if (usernameError) {
-    setAuthStatus(usernameError, "error");
-    submitButton.disabled = false;
-    return;
-  }
-
-  onboardingForNewAccount = true;
-  authLandingPending = true;
-  const { data, error } = await supabaseClient.auth.signUp({
-    email: usernameToEmail(username),
-    password: signUpPasswordInput.value,
-    options: {
-      data: {
-        username,
-      },
-    },
-  });
-
-  if (error) {
-    onboardingForNewAccount = false;
-    authLandingPending = false;
-    setAuthStatus(t("security.signUpFailed", {}), "error");
-  } else if (data.session) {
-    signUpForm.reset();
-    setAuthStatus(t("copy.account.created.you.are.signed.in", {}), "success");
-  } else {
-    pendingNewAccountUsername = username;
-    authLandingPending = false;
-    signUpForm.reset();
-    showAuthMode("sign-in");
-    setAuthStatus(t("copy.account.created.sign.in.with.your.username.and.password", {}), "success");
-  }
-
-  submitButton.disabled = false;
-});
+signInForm.addEventListener("submit", event => submitAccountCredentials(event, signInUsernameInput, signInPasswordInput));
+signUpForm.addEventListener("submit", event => submitAccountCredentials(event, signUpUsernameInput, signUpPasswordInput));
 
 signOutButton.addEventListener("click", handleSignOut);
 accountPanelSignOutButton?.addEventListener("click", handleSignOut);

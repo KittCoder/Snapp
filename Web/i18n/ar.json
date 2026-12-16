@@ -680,5 +680,12 @@
   "home.salesTimeout": "Store deals are taking longer than expected. Try again.",
   "home.retryDeals": "Retry store deals",
   "home.loadingAccount": "Loading your account…",
-  "home.storeContext": "Ranked from Morton Williams sale inventory and matched to recipes."
+  "home.storeContext": "Ranked from Morton Williams sale inventory and matched to recipes.",
+  "auth.usernameLabel": "Username or email",
+  "auth.usernameRequirements": "Use 3–254 characters. Letters, numbers, periods, underscores, hyphens, +, and @ are allowed.",
+  "auth.passwordRequirements": "New passwords need at least 6 characters.",
+  "auth.submitHelp": "Use your existing password to sign in. If the username is available, SNAPP creates an account with the password you enter.",
+  "auth.checkingCredentials": "Checking your credentials…",
+  "auth.tryAgain": "SNAPP couldn’t complete your request. Try again shortly.",
+  "auth.accountPending": "Account created. Sign-in is pending."
 }
